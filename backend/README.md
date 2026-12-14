@@ -51,12 +51,23 @@ version 8. When upgrading River, add a new migration rather than editing it.
 | GET | `/api/v1/auth/me` | Signed-in user |
 | GET, PUT | `/api/v1/shops/me` | The signed-in user's shop |
 | GET | `/api/v1/health` | Checks the database |
+| GET, POST | `/webhooks/whatsapp` | Meta's webhook: verify handshake and signed events |
+| GET | `/api/v1/channels` | The shop's connected numbers (no tokens) |
+| POST | `/api/v1/channels/whatsapp` | Connect a WhatsApp number (checked with Meta) |
+| DELETE | `/api/v1/channels/:id` | Disconnect it |
+| GET | `/api/v1/conversations` | Customer chats, newest first |
+| GET | `/api/v1/conversations/:id` | One chat |
+| GET | `/api/v1/conversations/:id/messages` | Its messages, oldest first |
+| POST | `/api/v1/conversations/:id/messages` | Reply as staff; takes the chat over from the bot |
+| PUT | `/api/v1/conversations/:id/mode` | `bot` or `human` |
 
 Responses are `{"status": 0, "message": "success", "data": ...}`; errors have
 a non-zero status and a message.
 
 Sessions: a 15-minute access JWT plus a 30-day refresh token that changes on
 every refresh. Using an old refresh token again signs the user out everywhere.
+
+WhatsApp setup and the message flow: [docs/WHATSAPP_SETUP.md](docs/WHATSAPP_SETUP.md).
 
 ## Jobs
 

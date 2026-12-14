@@ -1,0 +1,35 @@
+{
+  "object": "whatsapp_business_account",
+  "entry": [
+    {
+      "id": "102290129340398",
+      "changes": [
+        {
+          "value": {
+            "messaging_product": "whatsapp",
+            "metadata": {
+              "display_phone_number": "15550783881",
+              "phone_number_id": "106540352242922"
+            },
+            "contacts": [
+              {
+                "profile": { "name": "Mutale Banda" },
+                "wa_id": "260971234567"
+              }
+            ],
+            "messages": [
+              {
+                "from": "260971234567",
+                "id": "wamid.HBgMMjYwOTcxMjM0NTY3FQIAEhgUM0EwMUE2QjQ2OEQzRUE1RjYwQTUA",
+                "timestamp": "1765712345",
+                "text": { "body": "Muli shani, do you have Chibuku?" },
+                "type": "text"
+              }
+            ]
+          },
+          "field": "messages"
+        }
+      ]
+    }
+  ]
+}

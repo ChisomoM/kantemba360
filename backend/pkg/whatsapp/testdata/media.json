@@ -1,0 +1,48 @@
+{
+  "object": "whatsapp_business_account",
+  "entry": [
+    {
+      "id": "102290129340398",
+      "changes": [
+        {
+          "value": {
+            "messaging_product": "whatsapp",
+            "metadata": { "display_phone_number": "15550783881", "phone_number_id": "106540352242922" },
+            "contacts": [ { "profile": { "name": "Mutale Banda" }, "wa_id": "260971234567" } ],
+            "messages": [
+              {
+                "from": "260971234567",
+                "id": "wamid.IMAGE1",
+                "timestamp": "1765712500",
+                "type": "image",
+                "image": { "caption": "This one please", "mime_type": "image/jpeg", "sha256": "abc", "id": "1479537139650973" }
+              },
+              {
+                "from": "260971234567",
+                "id": "wamid.VOICE1",
+                "timestamp": "1765712510",
+                "type": "audio",
+                "audio": { "mime_type": "audio/ogg; codecs=opus", "sha256": "def", "id": "1003383421387256", "voice": true }
+              },
+              {
+                "from": "260971234567",
+                "id": "wamid.LOCATION1",
+                "timestamp": "1765712520",
+                "type": "location",
+                "location": { "latitude": -15.4521, "longitude": 28.3145, "name": "Chilenje Market", "address": "Chilenje, Lusaka" }
+              },
+              {
+                "from": "260971234567",
+                "id": "wamid.UNSUPPORTED1",
+                "timestamp": "1765712530",
+                "type": "unsupported",
+                "errors": [ { "code": 131051, "title": "Message type unknown" } ]
+              }
+            ]
+          },
+          "field": "messages"
+        }
+      ]
+    }
+  ]
+}

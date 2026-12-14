@@ -29,10 +29,23 @@ func (r *Registry) Kinds() []string { return append([]string(nil), r.kinds...) }
 // have the job retried with backoff; return nil when it's done.
 func Handle[T Job](r *Registry, fn func(ctx context.Context, job T) error) {
 	river.AddWorker(r.workers, river.WorkFunc(func(ctx context.Context, j *river.Job[T]) error {
+		ctx = context.WithValue(ctx, attemptKey{}, attempt{n: j.Attempt, max: j.MaxAttempts})
 		return fn(ctx, j.Args)
 	}))
 	var zero T
 	r.kinds = append(r.kinds, zero.Kind())
+}
+
+type attemptKey struct{}
+
+type attempt struct{ n, max int }
+
+// LastAttempt reports whether the running job will not be retried if it
+// fails, so a handler can record the failure for good. It is false outside
+// a job.
+func LastAttempt(ctx context.Context) bool {
+	a, ok := ctx.Value(attemptKey{}).(attempt)
+	return ok && a.max > 0 && a.n >= a.max
 }
 
 // WorkerConfig tunes the worker.

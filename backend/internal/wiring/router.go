@@ -7,8 +7,11 @@ import (
 	"github.com/ChisomoM/kantemba360/backend/global"
 	"github.com/ChisomoM/kantemba360/backend/middleware"
 	"github.com/ChisomoM/kantemba360/backend/modules/auth"
+	"github.com/ChisomoM/kantemba360/backend/modules/channels"
 	"github.com/ChisomoM/kantemba360/backend/modules/controlhub"
+	"github.com/ChisomoM/kantemba360/backend/modules/conversations"
 	"github.com/ChisomoM/kantemba360/backend/modules/shops"
+	"github.com/ChisomoM/kantemba360/backend/modules/webhooks"
 	"github.com/ChisomoM/kantemba360/backend/routes"
 
 	"github.com/labstack/echo/v4"
@@ -51,6 +54,10 @@ func NewRouter(app *global.App, database *gorm.DB, defaultTenantID string) *echo
 	authHandler := auth.NewHandler(authService)
 	shopsHandler := shops.NewHandler(shops.NewService(app, authService))
 	controlhubHandler := controlhub.NewHandler(controlhub.NewService(app))
+	svc := NewServices(app)
+	channelsHandler := channels.NewHandler(svc.Channels)
+	conversationsHandler := conversations.NewHandler(svc.Conversations)
+	webhooksHandler := webhooks.NewHandler(app, webhooks.NewService(app))
 
 	tenantCfg := middleware.TenantConfig{
 		DB:                 database,
@@ -82,6 +89,10 @@ func NewRouter(app *global.App, database *gorm.DB, defaultTenantID string) *echo
 	signup := e.Group("/api/v1", limiter, middleware.PlatformDB(database))
 	shops.RegisterPublicRoutes(signup, shopsHandler)
 
+	// Meta's webhooks: public, signed by Meta, no tenant until the worker
+	// finds the shop from the number.
+	webhooks.RegisterRoutes(e.Group("/webhooks", middleware.PlatformDB(database)), webhooksHandler)
+
 	// ControlHub (platform admins), separate from shop sign-in.
 	routes.SetupControlHubRoutes(e, controlhubHandler, cfg, database)
 
@@ -93,6 +104,8 @@ func NewRouter(app *global.App, database *gorm.DB, defaultTenantID string) *echo
 	}
 	api.GET("/auth/me", authHandler.Me)
 	shops.RegisterRoutes(api, shopsHandler, require)
+	channels.RegisterRoutes(api, channelsHandler, require)
+	conversations.RegisterRoutes(api, conversationsHandler, require)
 
 	// Feature modules register their routes here, e.g.
 	//   catalog.RegisterRoutes(api, catalog.NewHandler(catalog.NewService(app)), require)
