@@ -1,0 +1,124 @@
+// Package wiring builds the shared pieces every binary needs: config, logger,
+// database, the App and the module list. cmd/api, cmd/worker and cmd/migrate
+// call it so they are set up the same way.
+package wiring
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+
+	"github.com/ChisomoM/kantemba360/backend/db"
+	"github.com/ChisomoM/kantemba360/backend/global"
+	"github.com/ChisomoM/kantemba360/backend/modules/shops"
+	config "github.com/ChisomoM/kantemba360/backend/pkg"
+	"github.com/ChisomoM/kantemba360/backend/pkg/queue"
+	"github.com/ChisomoM/kantemba360/backend/pkg/secrets"
+
+	"go.uber.org/zap"
+	"gorm.io/gorm"
+)
+
+// ModulePermissions lists the permission codes of every feature module.
+// Add a module's Permissions here when you add the module.
+func ModulePermissions() []string {
+	var perms []string
+	perms = append(perms, shops.Permissions...)
+	return perms
+}
+
+// Base is what every binary starts from.
+type Base struct {
+	Config *config.Config
+	Logger *zap.SugaredLogger
+	DB     *gorm.DB
+	SQL    *sql.DB
+}
+
+// Close flushes the logger and closes the database pool.
+func (b *Base) Close() {
+	if b.SQL != nil {
+		_ = b.SQL.Close()
+	}
+	_ = b.Logger.Sync()
+}
+
+// NewLogger returns a readable logger in development and JSON elsewhere.
+func NewLogger(cfg *config.Config) (*zap.SugaredLogger, error) {
+	var (
+		logger *zap.Logger
+		err    error
+	)
+	if cfg != nil && cfg.IsDevelopment() {
+		logger, err = zap.NewDevelopment()
+	} else {
+		logger, err = zap.NewProduction()
+	}
+	if err != nil {
+		return nil, err
+	}
+	return logger.Sugar(), nil
+}
+
+// Setup loads and checks config, then opens the database.
+func Setup() (*Base, error) {
+	cfg, err := config.Load()
+	if err != nil {
+		return nil, fmt.Errorf("load config: %w", err)
+	}
+	logger, err := NewLogger(cfg)
+	if err != nil {
+		return nil, fmt.Errorf("create logger: %w", err)
+	}
+	if err := cfg.Validate(); err != nil {
+		return nil, fmt.Errorf("check config: %w", err)
+	}
+	database, err := db.Open(cfg, logger)
+	if err != nil {
+		return nil, err
+	}
+	sqlDB, err := database.DB()
+	if err != nil {
+		return nil, err
+	}
+	return &Base{Config: cfg, Logger: logger, DB: database, SQL: sqlDB}, nil
+}
+
+// NewApp builds the shared App: secrets box, job queue and permissions. It
+// refuses to start while migrations are pending, and makes sure the default
+// tenant and its roles exist.
+func NewApp(ctx context.Context, b *Base) (*global.App, string, error) {
+	if err := db.CheckSchema(ctx, b.SQL); err != nil {
+		return nil, "", err
+	}
+
+	box, err := secrets.New(b.Config.SecretsKey)
+	if err != nil {
+		return nil, "", fmt.Errorf("SECRETS_KEY: %w", err)
+	}
+	q, err := queue.NewRiverQueue(b.SQL)
+	if err != nil {
+		return nil, "", fmt.Errorf("create job queue: %w", err)
+	}
+
+	app := global.New(b.Config, b.Logger)
+	app.Secrets = box
+	app.Queue = q
+	app.Permissions = ModulePermissions()
+
+	// The default tenant is used in single-tenant mode and by tools; shops
+	// get their own tenant at signup.
+	defaultTenantID, err := db.EnsureDefaultTenant(b.DB, b.Config.DefaultTenantSlug)
+	if err != nil {
+		return nil, "", fmt.Errorf("create default tenant: %w", err)
+	}
+	if err := db.SeedDefaultRoles(b.DB, defaultTenantID, b.Logger, app.Permissions...); err != nil {
+		return nil, "", fmt.Errorf("seed default roles: %w", err)
+	}
+	return app, defaultTenantID, nil
+}
+
+// RegisterWorkers adds every module's background jobs to the registry.
+func RegisterWorkers(r *queue.Registry, app *global.App) {
+	shops.RegisterWorkers(r, app)
+}
