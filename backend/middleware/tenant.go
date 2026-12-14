@@ -3,7 +3,6 @@ package middleware
 import (
 	"net/http"
 
-	"github.com/ChisomoM/kantemba360/backend/db"
 	"github.com/ChisomoM/kantemba360/backend/models"
 	"github.com/ChisomoM/kantemba360/backend/pkg/response"
 
@@ -26,6 +25,9 @@ type TenantConfig struct {
 	MultiTenantEnabled bool
 	DefaultTenantID    string
 	DefaultTenantSlug  string
+	// RowLevelSecurity runs each request in a transaction under Postgres
+	// row-level security. Set it from RowLevelSecurityReady.
+	RowLevelSecurity bool
 }
 
 // TenantMiddleware reads the tenant from the validated JWT claims and attaches a
@@ -49,9 +51,7 @@ func TenantMiddleware(cfg TenantConfig) echo.MiddlewareFunc {
 				return c.JSON(http.StatusNotFound, response.Error("Tenant not found"))
 			}
 
-			c.Set("db", db.ForTenant(cfg.DB, tenantID))
-
-			return next(c)
+			return serveTenant(c, cfg, tenantID, next)
 		}
 	}
 }
@@ -72,9 +72,7 @@ func PublicTenantMiddleware(cfg TenantConfig) echo.MiddlewareFunc {
 				return c.JSON(http.StatusNotFound, response.Error("Tenant not found"))
 			}
 
-			c.Set("db", db.ForTenant(cfg.DB, tenant.ID.String()))
-
-			return next(c)
+			return serveTenant(c, cfg, tenant.ID.String(), next)
 		}
 	}
 }

@@ -17,6 +17,16 @@ pkg/           config, queue, secrets, tokens, money, response helpers
 Every shop is a tenant. Signed-in requests get a database session scoped to
 their tenant (`db.ForTenant`), so a module never filters by tenant by hand.
 
+Postgres row-level security is a second lock behind that filter. Each
+signed-in or X-Tenant request runs in one transaction as the `kantemba_app`
+role with `app.tenant_id` set, so the database only shows and accepts that
+shop's rows, even for a query that forgets its filter. The answer is held
+until the transaction commits. Migration 00011 creates the role and the
+policies; if the database user can't create or switch to the role, the API
+logs a warning at start and runs on the code's filter alone. Workers,
+webhooks and signup run as the table owner, across shops, as before.
+`seller_sessions` is shared across shops and stays unlocked.
+
 ## Run without Docker
 
 ```bash

@@ -96,6 +96,11 @@ func NewRouter(app *global.App, database *gorm.DB, defaultTenantID string) *echo
 		MultiTenantEnabled: cfg.MultiTenantEnabled,
 		DefaultTenantID:    defaultTenantID,
 		DefaultTenantSlug:  cfg.DefaultTenantSlug,
+		RowLevelSecurity:   middleware.RowLevelSecurityReady(database),
+	}
+	if !tenantCfg.RowLevelSecurity {
+		logger.Warnw("row-level security is off: the database user can't switch to the " + middleware.AppRole +
+			" role, so shops are kept apart by the code's tenant filter alone")
 	}
 
 	// Brake on guessing passwords and mass signups: AUTH_RATE_LIMIT requests
