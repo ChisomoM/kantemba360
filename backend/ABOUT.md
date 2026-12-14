@@ -1,3 +1,5 @@
+> **Note:** this page describes the original Go template this backend started from. Since Phase 0, `main.go` is split into `cmd/api`, `cmd/worker` and `cmd/migrate` (set up in `internal/wiring`), and schema changes are goose SQL migrations, not AutoMigrate. See `README.md` for the current setup.
+
 # Avec Go Backend Template
 
 **A production-ready, reusable backend starter built from the UNIDIMS codebase.**

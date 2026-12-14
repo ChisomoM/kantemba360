@@ -24,4 +24,8 @@ dist-ssr
 *.sw?
 
 .next
-.github
+
+# Local env files (copy .env.example)
+.env
+.env.*
+!.env.example

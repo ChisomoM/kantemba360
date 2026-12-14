@@ -1,9 +1,15 @@
-/**
- * AuthContext - React Context for authentication
- * Separated into own file for Vite Fast Refresh compatibility
- */
+// Separate file so Vite Fast Refresh keeps working.
+import { createContext } from "react";
+import type { SignupInput, User } from "@/lib/api/types";
 
-import { createContext } from 'react';
-import type { AuthContextValue } from '@/types/auth';
+export interface AuthContextValue {
+  user: User | null;
+  shopSlug: string | null;
+  isAuthenticated: boolean;
+  isLoading: boolean;
+  login: (shopSlug: string, email: string, password: string) => Promise<void>;
+  signup: (input: SignupInput) => Promise<void>;
+  logout: () => Promise<void>;
+}
 
 export const AuthContext = createContext<AuthContextValue | undefined>(undefined);
