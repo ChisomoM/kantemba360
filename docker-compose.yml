@@ -1,8 +1,7 @@
 # Local development: `make dev` starts everything.
 #
-# The secrets below are for local use only. On the VPS, set JWT_SECRET,
-# SECRETS_KEY and DB_PASSWORD in a .env file next to this one (see
-# backend/.env.example); never reuse these values.
+# The secrets below are for local use only; never reuse them. Production
+# uses deploy/compose.yml with its own deploy/.env (see deploy/DEPLOY.md).
 
 x-backend: &backend
   build: ./backend

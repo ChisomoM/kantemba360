@@ -1,0 +1,68 @@
+name: Deploy
+
+# Runs deploy/deploy.sh on the VPS over SSH.
+# Manual: Actions > Deploy > Run workflow.
+# Automatic after green CI on main: set the repository variable AUTO_DEPLOY to true.
+# Needs these repository secrets (Settings > Secrets and variables > Actions):
+#   VPS_HOST         server address
+#   VPS_USER         SSH user that can run docker
+#   VPS_SSH_KEY      private key for that user (a deploy-only key)
+#   VPS_KNOWN_HOSTS  output of `ssh-keyscan -t ed25519 <host>`, checked on the server first
+#   VPS_APP_DIR      optional, defaults to /opt/kantemba360
+
+on:
+  workflow_dispatch:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       vars.AUTO_DEPLOY == 'true')
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - name: Check secrets
+        env:
+          HOST: ${{ secrets.VPS_HOST }}
+          USER_NAME: ${{ secrets.VPS_USER }}
+          KEY: ${{ secrets.VPS_SSH_KEY }}
+          KNOWN: ${{ secrets.VPS_KNOWN_HOSTS }}
+        run: |
+          missing=""
+          [ -n "$HOST" ] || missing="$missing VPS_HOST"
+          [ -n "$USER_NAME" ] || missing="$missing VPS_USER"
+          [ -n "$KEY" ] || missing="$missing VPS_SSH_KEY"
+          [ -n "$KNOWN" ] || missing="$missing VPS_KNOWN_HOSTS"
+          if [ -n "$missing" ]; then
+            echo "::error::Deploy secrets not set:$missing (see deploy/DEPLOY.md)"
+            exit 1
+          fi
+
+      - name: Deploy over SSH
+        env:
+          HOST: ${{ secrets.VPS_HOST }}
+          USER_NAME: ${{ secrets.VPS_USER }}
+          KEY: ${{ secrets.VPS_SSH_KEY }}
+          KNOWN: ${{ secrets.VPS_KNOWN_HOSTS }}
+          APP_DIR: ${{ secrets.VPS_APP_DIR }}
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$KNOWN" > ~/.ssh/known_hosts
+          dir="${APP_DIR:-/opt/kantemba360}"
+          ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=yes -o BatchMode=yes \
+            "$USER_NAME@$HOST" "cd '$dir' && ./deploy/deploy.sh"

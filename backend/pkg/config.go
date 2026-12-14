@@ -76,6 +76,10 @@ type Config struct {
 	PaymentPollEvery        time.Duration // PAYMENT_POLL_EVERY: how often we ask the gateway, default 10s
 	MockPaymentSecret       string        // MOCK_PAYMENT_SECRET signs mock callbacks
 	MockPaymentApproveAfter time.Duration // MOCK_PAYMENT_APPROVE_AFTER, default 5s
+	// AllowMockPayments lets APP_ENV=production run with the mock provider
+	// (ALLOW_MOCK_PAYMENTS). Only for a test server: the mock marks orders
+	// paid without any money moving.
+	AllowMockPayments bool
 
 	// AI shop assistant. With no key, free text gets the menu instead.
 	AnthropicAPIKey string // ANTHROPIC_API_KEY
@@ -156,6 +160,7 @@ func Load() (*Config, error) {
 		PaymentPollEvery:           getEnvDuration("PAYMENT_POLL_EVERY", 10*time.Second),
 		MockPaymentSecret:          getEnv("MOCK_PAYMENT_SECRET", ""),
 		MockPaymentApproveAfter:    getEnvDuration("MOCK_PAYMENT_APPROVE_AFTER", 5*time.Second),
+		AllowMockPayments:          getEnv("ALLOW_MOCK_PAYMENTS", "") == "true",
 		AnthropicAPIKey:            getEnv("ANTHROPIC_API_KEY", ""),
 		AIModel:                    getEnv("AI_MODEL", "claude-haiku-5-5"),
 		AIShopTurnsPerDay:          getEnvInt("AI_SHOP_TURNS_PER_DAY", 500),
@@ -219,6 +224,17 @@ func (c *Config) Validate() error {
 	}
 	if len(c.JWTSecret) < 32 {
 		return fmt.Errorf("JWT_SECRET must be at least 32 characters (openssl rand -base64 48)")
+	}
+	if c.Env == "production" {
+		if !strings.HasPrefix(c.PublicBaseURL, "https://") {
+			return fmt.Errorf("PUBLIC_BASE_URL must be an https address in production (WhatsApp fetches product photos from it)")
+		}
+		if (c.PaymentProvider == "" || c.PaymentProvider == "mock") && !c.AllowMockPayments {
+			return fmt.Errorf("PAYMENT_PROVIDER is mock, which marks orders paid without money moving; set ALLOW_MOCK_PAYMENTS=true only on a test server")
+		}
+		if c.MockPaymentSecret == "change-me" {
+			return fmt.Errorf("MOCK_PAYMENT_SECRET is still the example value; set a long random string")
+		}
 	}
 
 	return nil

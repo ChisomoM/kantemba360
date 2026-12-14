@@ -1,0 +1,110 @@
+# Production on one VPS. Run from the repo root:
+#   docker compose -f deploy/compose.yml --env-file deploy/.env up -d --build
+# or `make prod-up`. Settings live in deploy/.env (copy deploy/.env.example).
+#
+# Only Caddy is reachable from outside (ports 80 and 443). Postgres, the API
+# and the worker are on the private Docker network.
+
+name: kantemba360
+
+x-backend: &backend
+  build: ../backend
+  env_file: .env
+  environment: &backend-env
+    APP_ENV: production
+    APP_PORT: "8080"
+    DB_HOST: postgres
+    DB_PORT: "5432"
+    DB_NAME: kantemba360
+    DB_USERNAME: postgres
+    DB_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in deploy/.env}
+    DB_SSLMODE: disable
+    JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in deploy/.env}
+    SECRETS_KEY: ${SECRETS_KEY:?set SECRETS_KEY in deploy/.env}
+    CORS_ALLOWED_ORIGINS: https://${DOMAIN:?set DOMAIN in deploy/.env}
+    DASHBOARD_URL: https://${DOMAIN}
+    PUBLIC_BASE_URL: https://${DOMAIN}
+    FILE_STORAGE_TYPE: local
+    FILE_STORAGE_DIR: /data/files
+  volumes:
+    - media_files:/data
+  logging: &logging
+    driver: json-file
+    options:
+      max-size: "20m"
+      max-file: "5"
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_DB: kantemba360
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    restart: unless-stopped
+    shm_size: 256mb
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d kantemba360"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    logging: *logging
+
+  # Applies database migrations on every deploy, then exits.
+  migrate:
+    <<: *backend
+    command: ["/app/migrate", "up"]
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  api:
+    <<: *backend
+    command: ["/app/api"]
+    restart: unless-stopped
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8080/api/v1/health >/dev/null || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+  worker:
+    <<: *backend
+    command: ["/app/worker"]
+    restart: unless-stopped
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  caddy:
+    build:
+      context: ../frontend
+    environment:
+      DOMAIN: ${DOMAIN}
+      ACME_EMAIL: ${ACME_EMAIL:?set ACME_EMAIL in deploy/.env}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    logging: *logging
+
+volumes:
+  postgres_data:
+  media_files:
+  caddy_data:
+  caddy_config:

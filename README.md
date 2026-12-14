@@ -34,6 +34,8 @@ CI runs the same on every pull request (`.github/workflows/ci.yml`).
 
 ## Production
 
-Hosted on a VPS with the same Compose file. Set `JWT_SECRET`, `SECRETS_KEY`
-and `DB_PASSWORD` in a `.env` file next to `docker-compose.yml` (see
-`backend/.env.example`); the defaults in the Compose file are for local use only.
+Runs on one VPS with `deploy/compose.yml`: Postgres, the API, the worker and
+Caddy, which serves the dashboard over HTTPS on one domain. Setup, updates,
+the GitHub Deploy workflow and nightly backups are in
+[deploy/DEPLOY.md](deploy/DEPLOY.md). The root `docker-compose.yml` is for
+local development only.
