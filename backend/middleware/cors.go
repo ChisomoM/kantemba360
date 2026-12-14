@@ -1,6 +1,8 @@
 package middleware
 
 import (
+	"time"
+
 	"net/http"
 
 	"github.com/labstack/echo/v4"
@@ -51,15 +53,32 @@ func CORSMiddleware(cfg CORSConfig) echo.MiddlewareFunc {
 func LoggerMiddleware(logger *zap.SugaredLogger) echo.MiddlewareFunc {
 	return func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c echo.Context) error {
-			req := c.Request()
-			logger.Infof("%s %s", req.Method, req.URL.Path)
-
+			start := time.Now()
 			err := next(c)
-
-			res := c.Response()
-			logger.Infof("Status: %d", res.Status)
-
-			return err
+			if err != nil {
+				c.Error(err)
+			}
+			req, res := c.Request(), c.Response()
+			// The route pattern, not the raw path, and never the query
+			// string, which can carry tokens.
+			route := c.Path()
+			if route == "" {
+				route = req.URL.Path
+			}
+			fields := []any{
+				"method", req.Method, "route", route, "status", res.Status,
+				"ms", time.Since(start).Milliseconds(), "bytes", res.Size,
+				"ip", c.RealIP(), "request_id", res.Header().Get(echo.HeaderXRequestID),
+			}
+			switch {
+			case res.Status >= 500:
+				logger.Errorw("request", fields...)
+			case res.Status >= 400:
+				logger.Warnw("request", fields...)
+			default:
+				logger.Infow("request", fields...)
+			}
+			return nil
 		}
 	}
 }

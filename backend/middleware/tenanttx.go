@@ -80,6 +80,7 @@ func serveTenant(c echo.Context, cfg TenantConfig, tenantID string, next echo.Ha
 			out.Header().Del(k)
 		}
 		out.Header().Set(echo.HeaderContentType, echo.MIMEApplicationJSONCharsetUTF8)
+		res.Status = http.StatusInternalServerError
 		out.WriteHeader(http.StatusInternalServerError)
 		_, _ = out.Write([]byte(`{"success":false,"message":"Could not save; please try again"}` + "\n"))
 		return nil

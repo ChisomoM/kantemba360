@@ -33,6 +33,7 @@ type Flow struct {
 	payments payments.Service
 	ai       llm.Agent // nil: free text gets the menu
 	log      *zap.SugaredLogger
+	limits   Limits
 }
 
 // New creates the ordering flow. pay may be nil, and then orders are

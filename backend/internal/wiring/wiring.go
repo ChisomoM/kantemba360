@@ -14,6 +14,7 @@ import (
 	"github.com/ChisomoM/kantemba360/backend/modules/channels"
 	"github.com/ChisomoM/kantemba360/backend/modules/conversations"
 	"github.com/ChisomoM/kantemba360/backend/modules/flows"
+	"github.com/ChisomoM/kantemba360/backend/modules/ops"
 	"github.com/ChisomoM/kantemba360/backend/modules/orders"
 	paymentsmod "github.com/ChisomoM/kantemba360/backend/modules/payments"
 	"github.com/ChisomoM/kantemba360/backend/modules/sellerbot"
@@ -192,6 +193,10 @@ func NewServices(app *global.App) *Services {
 	flow := flows.New(cat, ord, pay)
 	if app.AI != nil {
 		flow.SetAssistant(app.AI, app.Logger)
+		flow.SetLimits(flows.Limits{
+			ShopTurnsPerDay:      app.Config.AIShopTurnsPerDay,
+			CustomerTurnsPerHour: app.Config.AICustomerTurnsPerHour,
+		})
 	}
 	convs := conversations.NewService(app, ch, desk, flow)
 	desk.SetConversations(convs)
@@ -214,4 +219,5 @@ func RegisterWorkers(r *queue.Registry, app *global.App, database *gorm.DB) {
 	conversations.RegisterWorkers(r, app, database, svc.Conversations)
 	orders.RegisterWorkers(r, app, database, svc.Orders, svc.Conversations)
 	paymentsmod.RegisterWorkers(r, app, database, svc.Payments, svc.Orders, svc.Conversations)
+	ops.RegisterWorkers(r, app, database)
 }

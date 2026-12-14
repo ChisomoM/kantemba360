@@ -141,3 +141,16 @@ func New(name string, payloads []string, values ...string) *channel.Template {
 	}
 	return t
 }
+
+// CategoryOf returns the Meta category of one of KaNtemba360's templates,
+// or "" for a name it doesn't know.
+func CategoryOf(name string) string {
+	for _, set := range [][]channel.TemplateDef{ShopTemplates, AdminTemplates} {
+		for _, d := range set {
+			if d.Name == name {
+				return d.Category
+			}
+		}
+	}
+	return ""
+}

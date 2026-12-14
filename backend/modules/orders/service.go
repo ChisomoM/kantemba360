@@ -15,6 +15,7 @@ import (
 	"github.com/ChisomoM/kantemba360/backend/modules/sellerbot"
 	"github.com/ChisomoM/kantemba360/backend/modules/shops"
 	"github.com/ChisomoM/kantemba360/backend/modules/templates"
+	"github.com/ChisomoM/kantemba360/backend/modules/usage"
 	"github.com/ChisomoM/kantemba360/backend/pkg/channel"
 	"github.com/ChisomoM/kantemba360/backend/pkg/queue"
 
@@ -441,6 +442,9 @@ func (s *service) Place(ctx context.Context, scoped *gorm.DB, req PlaceRequest) 
 			return err
 		}
 		orderID, created = order.ID, true
+		if err := usage.Add(tx, tenantID, usage.OrdersPlaced, 1); err != nil {
+			s.app.Logger.Warnw("count order", "tenant_id", tenantID, "error", err)
+		}
 		return s.notifySeller(ctx, tx, tenantID, order.ID)
 	})
 	if err != nil {

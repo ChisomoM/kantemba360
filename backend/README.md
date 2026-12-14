@@ -259,6 +259,39 @@ app.Queue.EnqueueTx(ctx, tx, shops.ShopCreatedJob{...}, nil)
 Register its handler in the module's `RegisterWorkers`, and add that to
 `internal/wiring.RegisterWorkers`.
 
+A job that returns an error is retried with growing waits, up to its
+MaxAttempts (River's default is 25). After the last attempt River sets it
+aside (state `discarded`). Every 15 minutes the worker logs any newly set
+aside jobs at error level and, when `ALERT_EMAIL` and SMTP are set, emails
+a count by kind. ControlHub lists them and can run one again:
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| GET | `/api/v1/controlhub/jobs/failed` | Newest first, without their arguments (they can hold customers' messages) |
+| POST | `/api/v1/controlhub/jobs/:id/retry` | Runs the job again now |
+
+## Usage and limits
+
+`usage_counters` keeps one number per shop, day (Lusaka time) and metric:
+`messages_in`, `messages_out`, `template_utility` / `template_marketing` /
+`template_authentication` (the templates Meta charges for), `ai_turns`,
+`ai_tokens_in`, `ai_tokens_out`, `ai_limited` and `orders_placed`. Messages
+from the KaNtemba360 admin number to owners aren't counted against a shop.
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| GET | `/api/v1/shops/me/usage?from=&to=` | Owners; one shop's counts per day, current month by default |
+| GET | `/api/v1/controlhub/usage?from=&to=` | Every shop's totals for the period, for billing |
+
+The assistant stops at `AI_SHOP_TURNS_PER_DAY` answers per shop (default
+500) and at `AI_CUSTOMER_TURNS_PER_HOUR` messages from one customer
+(default 30); past either, the customer gets the menu with a short note.
+The signed-in API also has `API_RATE_LIMIT` requests a minute per IP
+(default 600), on top of `AUTH_RATE_LIMIT` for sign-in and signup.
+
+Logs are structured JSON from zap; the assistant logs model, steps, tools
+and tokens per turn, and request logs carry the path and status.
+
 ## Money and secrets
 
 Store money as `BIGINT` ngwee (`pkg/money.Ngwee`). Encrypt tokens and other

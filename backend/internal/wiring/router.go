@@ -12,11 +12,13 @@ import (
 	"github.com/ChisomoM/kantemba360/backend/modules/channels"
 	"github.com/ChisomoM/kantemba360/backend/modules/controlhub"
 	"github.com/ChisomoM/kantemba360/backend/modules/conversations"
+	"github.com/ChisomoM/kantemba360/backend/modules/ops"
 	"github.com/ChisomoM/kantemba360/backend/modules/orders"
 	paymentsmod "github.com/ChisomoM/kantemba360/backend/modules/payments"
 	"github.com/ChisomoM/kantemba360/backend/modules/phonelogin"
 	"github.com/ChisomoM/kantemba360/backend/modules/shops"
 	"github.com/ChisomoM/kantemba360/backend/modules/staff"
+	"github.com/ChisomoM/kantemba360/backend/modules/usage"
 	"github.com/ChisomoM/kantemba360/backend/modules/webhooks"
 	"github.com/ChisomoM/kantemba360/backend/pkg/storage"
 	"github.com/ChisomoM/kantemba360/backend/routes"
@@ -39,6 +41,7 @@ func NewRouter(app *global.App, database *gorm.DB, defaultTenantID string) *echo
 	// reverse proxy), so clients can't fake their IP to dodge rate limits.
 	e.IPExtractor = echo.ExtractIPFromXFFHeader()
 	e.Use(echomw.Recover())
+	e.Use(echomw.RequestID())
 	// 1 MB for everything except product photo uploads, which may be 5 MB.
 	e.Use(echomw.BodyLimitWithConfig(echomw.BodyLimitConfig{
 		Limit: "1M",
@@ -135,10 +138,19 @@ func NewRouter(app *global.App, database *gorm.DB, defaultTenantID string) *echo
 	paymentsmod.RegisterWebhooks(hooks, paymentsHandler)
 
 	// ControlHub (platform admins), separate from shop sign-in.
-	routes.SetupControlHubRoutes(e, controlhubHandler, cfg, database)
+	hub := routes.SetupControlHubRoutes(e, controlhubHandler, cfg, database)
+	ops.RegisterRoutes(hub, ops.NewHandler(app, database))
 
 	// Signed-in shop routes.
-	api := e.Group("/api/v1", middleware.JWTMiddleware(cfg), middleware.TenantMiddleware(tenantCfg))
+	// A wider brake on the signed-in API: API_RATE_LIMIT requests a minute
+	// per IP (default 600).
+	apiLimiter := func(next echo.HandlerFunc) echo.HandlerFunc { return next }
+	if n := cfg.APIRateLimit; n > 0 {
+		apiLimiter = echomw.RateLimiter(echomw.NewRateLimiterMemoryStoreWithConfig(
+			echomw.RateLimiterMemoryStoreConfig{Rate: rate.Limit(float64(n) / 60.0), Burst: n},
+		))
+	}
+	api := e.Group("/api/v1", apiLimiter, middleware.JWTMiddleware(cfg), middleware.TenantMiddleware(tenantCfg))
 	api.Use(middleware.AuditMiddleware(database, logger))
 	require := func(codes ...string) echo.MiddlewareFunc {
 		return middleware.RBACMiddleware(database, logger, codes...)
@@ -150,6 +162,7 @@ func NewRouter(app *global.App, database *gorm.DB, defaultTenantID string) *echo
 	catalog.RegisterRoutes(api, catalog.NewHandler(svc.Catalog), require)
 	orders.RegisterRoutes(api, orders.NewHandler(svc.Orders), require)
 	paymentsmod.RegisterRoutes(api, paymentsHandler, require)
+	usage.RegisterRoutes(api, require)
 	staff.RegisterRoutes(api, staff.NewHandler(staff.NewService(app)), require)
 
 	return e

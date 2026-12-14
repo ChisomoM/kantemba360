@@ -80,6 +80,18 @@ type Config struct {
 	// AI shop assistant. With no key, free text gets the menu instead.
 	AnthropicAPIKey string // ANTHROPIC_API_KEY
 	AIModel         string // AI_MODEL, default claude-haiku-5-5
+	// AI_SHOP_TURNS_PER_DAY caps assistant answers per shop per day (default
+	// 500) and AI_CUSTOMER_TURNS_PER_HOUR the messages one customer may send
+	// the assistant in an hour (default 30). Past either, free text gets the
+	// menu. 0 turns a cap off.
+	AIShopTurnsPerDay      int
+	AICustomerTurnsPerHour int
+
+	// APIRateLimit is requests per minute per IP on the signed-in API
+	// (API_RATE_LIMIT, default 600; 0 turns it off).
+	APIRateLimit int
+	// AlertEmail gets an email when background jobs fail for good (ALERT_EMAIL).
+	AlertEmail string
 
 	// Email (optional, provide interface implementation or leave empty)
 	SMTPHost      string
@@ -146,6 +158,10 @@ func Load() (*Config, error) {
 		MockPaymentApproveAfter:    getEnvDuration("MOCK_PAYMENT_APPROVE_AFTER", 5*time.Second),
 		AnthropicAPIKey:            getEnv("ANTHROPIC_API_KEY", ""),
 		AIModel:                    getEnv("AI_MODEL", "claude-haiku-5-5"),
+		AIShopTurnsPerDay:          getEnvInt("AI_SHOP_TURNS_PER_DAY", 500),
+		AICustomerTurnsPerHour:     getEnvInt("AI_CUSTOMER_TURNS_PER_HOUR", 30),
+		APIRateLimit:               getEnvInt("API_RATE_LIMIT", 600),
+		AlertEmail:                 getEnv("ALERT_EMAIL", ""),
 		SMTPPort:                   getEnv("SMTP_PORT", ""),
 		SMTPUsername:               getEnv("SMTP_USERNAME", ""),
 		SMTPPassword:               getEnv("SMTP_PASSWORD", ""),

@@ -12,11 +12,13 @@ import (
 	"github.com/ChisomoM/kantemba360/backend/modules/catalog"
 	"github.com/ChisomoM/kantemba360/backend/modules/conversations"
 	"github.com/ChisomoM/kantemba360/backend/modules/orders"
+	"github.com/ChisomoM/kantemba360/backend/modules/usage"
 	"github.com/ChisomoM/kantemba360/backend/pkg/channel"
 	"github.com/ChisomoM/kantemba360/backend/pkg/llm"
 
 	"github.com/google/uuid"
 	"go.uber.org/zap"
+	"gorm.io/gorm"
 )
 
 // The assistant answers free text that isn't a button tap or a command.
@@ -40,6 +42,34 @@ const (
 func (f *Flow) SetAssistant(agent llm.Agent, log *zap.SugaredLogger) {
 	f.ai = agent
 	f.log = log
+}
+
+// Limits cap what the assistant costs. Past a limit, free text gets the
+// menu instead of the model. Zero means no limit.
+type Limits struct {
+	ShopTurnsPerDay      int // assistant answers per shop per day (Lusaka time)
+	CustomerTurnsPerHour int // messages one customer may send the assistant in an hour
+}
+
+// SetLimits sets the assistant's limits.
+func (f *Flow) SetLimits(l Limits) { f.limits = l }
+
+// limited reports whether this message is past a limit.
+func (t *run) limited() bool {
+	tenant := t.turn.Conversation.TenantID
+	if n := t.f.limits.ShopTurnsPerDay; n > 0 && usage.Today(t.tx, tenant, usage.AITurns) >= int64(n) {
+		return true
+	}
+	if n := t.f.limits.CustomerTurnsPerHour; n > 0 {
+		var sent int64
+		_ = t.tx.Session(&gorm.Session{NewDB: true}).Raw(`SELECT count(*) FROM messages
+			WHERE conversation_id = ? AND direction = ? AND sent_at > now() - interval '1 hour'`,
+			t.turn.Conversation.ID, conversations.DirectionIn).Scan(&sent).Error
+		if sent > int64(n) {
+			return true
+		}
+	}
+	return false
 }
 
 const systemPrompt = `You are the shop assistant for a small shop that sells on WhatsApp. You chat with the shop's customers on behalf of the shop.
@@ -139,6 +169,10 @@ func (t *run) history(text string) ([]llm.Turn, error) {
 
 // assist answers free text with the AI assistant.
 func (t *run) assist(text string) ([]channel.OutboundMessage, error) {
+	if t.limited() {
+		t.count(usage.AILimited, 1)
+		return t.menu("I can't chat more just now, but you can still use the menu below, or ask for a person at the shop.")
+	}
 	ctx, cancel := context.WithTimeout(t.ctx, assistantTimeout)
 	defer cancel()
 	info, err := t.assistantContext()
@@ -189,8 +223,21 @@ func (t *run) assist(text string) ([]channel.OutboundMessage, error) {
 	return out, nil
 }
 
+// count adds to the shop's usage; a failure is only logged.
+func (t *run) count(metric string, n int64) {
+	if err := usage.Add(t.tx, t.turn.Conversation.TenantID, metric, n); err != nil && t.f.log != nil {
+		t.f.log.Warnw("count usage", "metric", metric, "error", err)
+	}
+}
+
 func (t *run) logUsage(res *llm.Result, err error) {
-	if t.f.log == nil || res == nil {
+	if res == nil {
+		return
+	}
+	t.count(usage.AITurns, 1)
+	t.count(usage.AITokensIn, int64(res.InputTokens))
+	t.count(usage.AITokensOut, int64(res.OutputTokens))
+	if t.f.log == nil {
 		return
 	}
 	fields := []any{

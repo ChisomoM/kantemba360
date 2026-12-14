@@ -93,3 +93,48 @@ func insertOpts(o *Options) *river.InsertOpts {
 }
 
 var _ Queue = (*RiverQueue)(nil)
+
+// FailedJob is a job that used up its attempts and was set aside.
+type FailedJob struct {
+	ID          int64     `json:"id"`
+	Kind        string    `json:"kind"`
+	Attempts    int       `json:"attempts"`
+	LastError   string    `json:"last_error"`
+	FinalizedAt time.Time `json:"finalized_at"`
+}
+
+// Failed lists set-aside jobs, newest first. Their arguments are left out,
+// since they can hold customers' messages.
+func Failed(platform *gorm.DB, limit int) ([]FailedJob, error) {
+	if limit <= 0 || limit > 500 {
+		limit = 100
+	}
+	jobs := []FailedJob{}
+	err := platform.Raw(`SELECT id, kind, attempt AS attempts,
+			COALESCE(errors[array_length(errors, 1)]->>'error', '') AS last_error, finalized_at
+		FROM river_job WHERE state = 'discarded' ORDER BY finalized_at DESC LIMIT ?`, limit).Scan(&jobs).Error
+	return jobs, err
+}
+
+// FailedSince counts set-aside jobs by kind since t.
+func FailedSince(platform *gorm.DB, t time.Time) (map[string]int, error) {
+	var rows []struct {
+		Kind string
+		N    int
+	}
+	if err := platform.Raw(`SELECT kind, count(*) AS n FROM river_job
+		WHERE state = 'discarded' AND finalized_at > ? GROUP BY kind`, t).Scan(&rows).Error; err != nil {
+		return nil, err
+	}
+	out := map[string]int{}
+	for _, r := range rows {
+		out[r.Kind] = r.N
+	}
+	return out, nil
+}
+
+// Retry puts a set-aside job back in the queue to run now.
+func (q *RiverQueue) Retry(ctx context.Context, id int64) error {
+	_, err := q.client.JobRetry(ctx, id)
+	return err
+}

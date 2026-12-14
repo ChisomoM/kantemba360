@@ -13,6 +13,7 @@ import (
 	"github.com/ChisomoM/kantemba360/backend/modules/channels"
 	"github.com/ChisomoM/kantemba360/backend/modules/sellerbot"
 	"github.com/ChisomoM/kantemba360/backend/modules/templates"
+	"github.com/ChisomoM/kantemba360/backend/modules/usage"
 	"github.com/ChisomoM/kantemba360/backend/modules/webhooks"
 	"github.com/ChisomoM/kantemba360/backend/pkg/channel"
 	"github.com/ChisomoM/kantemba360/backend/pkg/queue"
@@ -186,6 +187,9 @@ func (s *service) handleMessage(ctx context.Context, tx *gorm.DB, ev webhooks.In
 	}
 	if res.RowsAffected == 0 {
 		return webhooks.EventIgnored, "message already stored", nil, nil
+	}
+	if err := usage.Add(tx, route.TenantID, usage.MessagesIn, 1); err != nil {
+		s.app.Logger.Warnw("count inbound message", "tenant_id", route.TenantID, "error", err)
 	}
 
 	// The window runs 24 hours from the customer's latest message.
@@ -479,8 +483,23 @@ func (s *service) Deliver(ctx context.Context, platformDB *gorm.DB, job SendMess
 		}
 		return fail(truncate(sendErr.Error(), 500))
 	}
-	return scoped.Model(&Message{}).Where("id = ? AND status = ?", msg.ID, channel.StatusPending).
-		Updates(map[string]any{"status": channel.StatusSent, "provider_message_id": providerID, "error": ""}).Error
+	if err := scoped.Model(&Message{}).Where("id = ? AND status = ?", msg.ID, channel.StatusPending).
+		Updates(map[string]any{"status": channel.StatusSent, "provider_message_id": providerID, "error": ""}).Error; err != nil {
+		return err
+	}
+	s.countSent(platformDB, job.TenantID, out)
+	return nil
+}
+
+// countSent adds a sent message to the shop's usage.
+func (s *service) countSent(platformDB *gorm.DB, tenantID string, out channel.OutboundMessage) {
+	err := usage.Add(platformDB, tenantID, usage.MessagesOut, 1)
+	if err == nil && out.Template != nil {
+		err = usage.Add(platformDB, tenantID, usage.Template(templates.CategoryOf(out.Template.Name)), 1)
+	}
+	if err != nil {
+		s.app.Logger.Warnw("count sent message", "tenant_id", tenantID, "error", err)
+	}
 }
 
 func (s *service) List(tenantDB *gorm.DB, limit int) ([]ConversationDTO, error) {

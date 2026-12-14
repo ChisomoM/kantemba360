@@ -12,7 +12,8 @@ import (
 )
 
 // SetupControlHubRoutes registers ControlHub routes (platform-level, not tenant-scoped).
-func SetupControlHubRoutes(e *echo.Echo, handler controlhub.Handler, cfg *config.Config, database *gorm.DB) {
+// It returns the signed-in ControlHub group for more platform routes.
+func SetupControlHubRoutes(e *echo.Echo, handler controlhub.Handler, cfg *config.Config, database *gorm.DB) *echo.Group {
 	// ControlHub sign-in is separate from shop sign-in.
 	auth := e.Group("/controlhub/auth", middleware.PlatformDB(database))
 	auth.POST("/login", handler.LoginCompanyAdmin)
@@ -23,5 +24,5 @@ func SetupControlHubRoutes(e *echo.Echo, handler controlhub.Handler, cfg *config
 	controlhubAPI := e.Group("/api/v1/controlhub")
 	controlhubAPI.Use(middleware.JWTMiddleware(cfg))
 	controlhubAPI.Use(middleware.ControlHubOnly())
-	// Platform routes (tenants, billing) are added here in later phases.
+	return controlhubAPI
 }
