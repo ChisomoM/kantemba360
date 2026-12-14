@@ -55,6 +55,16 @@ type Config struct {
 	// routes (AUTH_RATE_LIMIT, default 10). 0 turns the limit off.
 	AuthRateLimit int
 
+	// WhatsApp Cloud API (see docs/WHATSAPP_SETUP.md).
+	WhatsAppVerifyToken string // you choose it; Meta echoes it when you save the webhook URL
+	WhatsAppAppSecret   string // Meta app secret; signs every webhook (X-Hub-Signature-256)
+	WhatsAppGraphURL    string // defaults to https://graph.facebook.com; tests point it at a mock
+	WhatsAppAPIVersion  string // Graph API version, e.g. v24.0
+	// The one KaNtemba360 admin number shop owners message (the seller bot).
+	// Optional: leave both empty to run without it.
+	WhatsAppAdminPhoneNumberID string
+	WhatsAppAdminAccessToken   string
+
 	// Email (optional, provide interface implementation or leave empty)
 	SMTPHost      string
 	SMTPPort      string
@@ -100,16 +110,23 @@ func Load() (*Config, error) {
 		DashboardURL:       strings.TrimRight(getEnv("DASHBOARD_URL", "http://localhost:5173"), "/"),
 		AuthRateLimit:      getEnvInt("AUTH_RATE_LIMIT", 10),
 		SMTPHost:           getEnv("SMTP_HOST", ""),
-		SMTPPort:           getEnv("SMTP_PORT", ""),
-		SMTPUsername:       getEnv("SMTP_USERNAME", ""),
-		SMTPPassword:       getEnv("SMTP_PASSWORD", ""),
-		SMTPFromEmail:      getEnv("SMTP_FROM_EMAIL", ""),
-		FileStorageType:    getEnv("FILE_STORAGE_TYPE", "local"),
-		MinioURL:           getEnv("MINIO_URL", ""),
-		MinioBucket:        getEnv("MINIO_BUCKET", ""),
-		MinioAccessKey:     getEnv("MINIO_ACCESS_KEY", ""),
-		MinioSecretKey:     getEnv("MINIO_SECRET_KEY", ""),
-		MinioPublicURL:     getEnv("MINIO_PUBLIC_URL", ""),
+
+		WhatsAppVerifyToken:        getEnv("WHATSAPP_VERIFY_TOKEN", ""),
+		WhatsAppAppSecret:          getEnv("WHATSAPP_APP_SECRET", ""),
+		WhatsAppGraphURL:           getEnv("WHATSAPP_GRAPH_URL", "https://graph.facebook.com"),
+		WhatsAppAPIVersion:         getEnv("WHATSAPP_API_VERSION", "v24.0"),
+		WhatsAppAdminPhoneNumberID: getEnv("WHATSAPP_ADMIN_PHONE_NUMBER_ID", ""),
+		WhatsAppAdminAccessToken:   getEnv("WHATSAPP_ADMIN_ACCESS_TOKEN", ""),
+		SMTPPort:                   getEnv("SMTP_PORT", ""),
+		SMTPUsername:               getEnv("SMTP_USERNAME", ""),
+		SMTPPassword:               getEnv("SMTP_PASSWORD", ""),
+		SMTPFromEmail:              getEnv("SMTP_FROM_EMAIL", ""),
+		FileStorageType:            getEnv("FILE_STORAGE_TYPE", "local"),
+		MinioURL:                   getEnv("MINIO_URL", ""),
+		MinioBucket:                getEnv("MINIO_BUCKET", ""),
+		MinioAccessKey:             getEnv("MINIO_ACCESS_KEY", ""),
+		MinioSecretKey:             getEnv("MINIO_SECRET_KEY", ""),
+		MinioPublicURL:             getEnv("MINIO_PUBLIC_URL", ""),
 	}
 
 	return cfg, nil
@@ -149,6 +166,9 @@ func (c *Config) Validate() error {
 
 	if len(missing) > 0 {
 		return fmt.Errorf("missing required environment variables: %s", strings.Join(missing, ", "))
+	}
+	if (c.WhatsAppAdminPhoneNumberID == "") != (c.WhatsAppAdminAccessToken == "") {
+		return fmt.Errorf("set both WHATSAPP_ADMIN_PHONE_NUMBER_ID and WHATSAPP_ADMIN_ACCESS_TOKEN, or neither")
 	}
 	if len(c.JWTSecret) < 32 {
 		return fmt.Errorf("JWT_SECRET must be at least 32 characters (openssl rand -base64 48)")

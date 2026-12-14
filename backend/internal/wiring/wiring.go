@@ -10,10 +10,15 @@ import (
 
 	"github.com/ChisomoM/kantemba360/backend/db"
 	"github.com/ChisomoM/kantemba360/backend/global"
+	"github.com/ChisomoM/kantemba360/backend/modules/channels"
+	"github.com/ChisomoM/kantemba360/backend/modules/conversations"
+	"github.com/ChisomoM/kantemba360/backend/modules/sellerbot"
 	"github.com/ChisomoM/kantemba360/backend/modules/shops"
 	config "github.com/ChisomoM/kantemba360/backend/pkg"
+	"github.com/ChisomoM/kantemba360/backend/pkg/channel"
 	"github.com/ChisomoM/kantemba360/backend/pkg/queue"
 	"github.com/ChisomoM/kantemba360/backend/pkg/secrets"
+	"github.com/ChisomoM/kantemba360/backend/pkg/whatsapp"
 
 	"go.uber.org/zap"
 	"gorm.io/gorm"
@@ -24,6 +29,8 @@ import (
 func ModulePermissions() []string {
 	var perms []string
 	perms = append(perms, shops.Permissions...)
+	perms = append(perms, channels.Permissions...)
+	perms = append(perms, conversations.Permissions...)
 	return perms
 }
 
@@ -105,6 +112,14 @@ func NewApp(ctx context.Context, b *Base) (*global.App, string, error) {
 	app.Secrets = box
 	app.Queue = q
 	app.Permissions = ModulePermissions()
+	app.Channels = channel.NewRegistry(whatsapp.New(whatsapp.Config{
+		AppSecret:  b.Config.WhatsAppAppSecret,
+		GraphURL:   b.Config.WhatsAppGraphURL,
+		APIVersion: b.Config.WhatsAppAPIVersion,
+	}))
+	if b.Config.WhatsAppAppSecret == "" {
+		b.Logger.Warn("WHATSAPP_APP_SECRET is not set: WhatsApp webhooks will be refused")
+	}
 
 	// The default tenant is used in single-tenant mode and by tools; shops
 	// get their own tenant at signup.
@@ -118,7 +133,28 @@ func NewApp(ctx context.Context, b *Base) (*global.App, string, error) {
 	return app, defaultTenantID, nil
 }
 
+// Services are the module services more than one binary needs.
+type Services struct {
+	Channels      channels.Service
+	SellerBot     sellerbot.Service
+	Conversations conversations.Service
+}
+
+// NewServices builds the shared module services.
+func NewServices(app *global.App) *Services {
+	ch := channels.NewService(app)
+	sb := sellerbot.NewService(app)
+	return &Services{
+		Channels:      ch,
+		SellerBot:     sb,
+		Conversations: conversations.NewService(app, ch, sb, nil),
+	}
+}
+
 // RegisterWorkers adds every module's background jobs to the registry.
-func RegisterWorkers(r *queue.Registry, app *global.App) {
+func RegisterWorkers(r *queue.Registry, app *global.App, database *gorm.DB) {
+	svc := NewServices(app)
 	shops.RegisterWorkers(r, app)
+	sellerbot.RegisterWorkers(r, app)
+	conversations.RegisterWorkers(r, app, database, svc.Conversations)
 }

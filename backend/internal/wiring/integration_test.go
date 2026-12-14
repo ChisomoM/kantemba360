@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/ChisomoM/kantemba360/backend/db"
+	"github.com/ChisomoM/kantemba360/backend/global"
 	config "github.com/ChisomoM/kantemba360/backend/pkg"
 
 	"github.com/labstack/echo/v4"
@@ -91,7 +92,7 @@ func decode[T any](t *testing.T, raw json.RawMessage) T {
 	return v
 }
 
-func setupIntegration(t *testing.T) (*Base, client, *mailbox) {
+func setupIntegration(t *testing.T) (*Base, client, *mailbox, *global.App) {
 	t.Helper()
 	dsn := os.Getenv("TEST_DATABASE_URL")
 	if dsn == "" {
@@ -147,7 +148,7 @@ func setupIntegration(t *testing.T) (*Base, client, *mailbox) {
 	}
 	mail := &mailbox{}
 	app.Email = mail
-	return base, client{t: t, e: NewRouter(app, gdb, defaultTenantID)}, mail
+	return base, client{t: t, e: NewRouter(app, gdb, defaultTenantID)}, mail, app
 }
 
 func signup(c client, shop, slug, email, phone string) (int, envelope) {
@@ -158,7 +159,7 @@ func signup(c client, shop, slug, email, phone string) (int, envelope) {
 }
 
 func TestShopSignupAndSessions(t *testing.T) {
-	base, c, mail := setupIntegration(t)
+	base, c, mail, _ := setupIntegration(t)
 
 	if code, _ := c.do(http.MethodGet, "/api/v1/health", nil, nil); code != http.StatusOK {
 		t.Fatalf("health: %d", code)

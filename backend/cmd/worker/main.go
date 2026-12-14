@@ -46,7 +46,7 @@ func run() error {
 	defer pool.Close()
 
 	registry := queue.NewRegistry()
-	wiring.RegisterWorkers(registry, app)
+	wiring.RegisterWorkers(registry, app, base.DB)
 
 	client, err := queue.NewWorkerClient(pool, registry, queue.WorkerConfig{
 		Logger: slog.New(zapslog.NewHandler(base.Logger.Desugar().Core())),
