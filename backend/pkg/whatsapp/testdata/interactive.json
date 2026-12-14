@@ -1,0 +1,48 @@
+{
+  "object": "whatsapp_business_account",
+  "entry": [
+    {
+      "id": "102290129340398",
+      "changes": [
+        {
+          "value": {
+            "messaging_product": "whatsapp",
+            "metadata": { "display_phone_number": "15550783881", "phone_number_id": "106540352242922" },
+            "contacts": [ { "profile": { "name": "Mutale Banda" }, "wa_id": "260971234567" } ],
+            "messages": [
+              {
+                "context": { "from": "15550783881", "id": "wamid.OUTBOUND1" },
+                "from": "260971234567",
+                "id": "wamid.BUTTONREPLY1",
+                "timestamp": "1765712400",
+                "type": "interactive",
+                "interactive": {
+                  "type": "button_reply",
+                  "button_reply": { "id": "menu.browse", "title": "Browse" }
+                }
+              },
+              {
+                "from": "260971234567",
+                "id": "wamid.LISTREPLY1",
+                "timestamp": "1765712410",
+                "type": "interactive",
+                "interactive": {
+                  "type": "list_reply",
+                  "list_reply": { "id": "cat.drinks", "title": "Drinks", "description": "Cold drinks" }
+                }
+              },
+              {
+                "from": "260971234567",
+                "id": "wamid.TEMPLATEBUTTON1",
+                "timestamp": "1765712420",
+                "type": "button",
+                "button": { "payload": "order.track", "text": "Track order" }
+              }
+            ]
+          },
+          "field": "messages"
+        }
+      ]
+    }
+  ]
+}

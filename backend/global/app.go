@@ -2,6 +2,7 @@ package global
 
 import (
 	config "github.com/ChisomoM/kantemba360/backend/pkg"
+	"github.com/ChisomoM/kantemba360/backend/pkg/channel"
 	"github.com/ChisomoM/kantemba360/backend/pkg/queue"
 
 	"go.uber.org/zap"
@@ -29,6 +30,10 @@ type App struct {
 	Upload  FileUploader // may be nil until object storage is wired in
 	Queue   queue.Queue  // background jobs (River on Postgres)
 	Secrets Secrets      // encrypts tokens at rest
+
+	// Channels holds one adapter per messaging app (WhatsApp now). Modules
+	// send and parse only through these adapters, never by calling Meta.
+	Channels *channel.Registry
 
 	// Permissions lists every permission code from core and feature modules.
 	// Shop signup seeds roles with it.
