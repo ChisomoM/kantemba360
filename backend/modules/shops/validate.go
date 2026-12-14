@@ -19,6 +19,7 @@ var (
 	ErrInvalidEmail     = errors.New("a valid email is required")
 	ErrInvalidTPIN      = errors.New("TPIN must be 10 digits")
 	ErrInvalidJSON      = errors.New("hours and delivery_options must be JSON objects")
+	ErrBadDeliveryFee   = errors.New("delivery fee must be between K0 and K100,000")
 )
 
 var slugPattern = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)

@@ -74,12 +74,17 @@ type Config struct {
 
 	// File upload (optional, provide interface implementation or leave empty)
 	// Can be MinIO, S3, local filesystem, etc.
-	FileStorageType string // "minio", "s3", "local", etc.
-	MinioURL        string
-	MinioBucket     string
-	MinioAccessKey  string
-	MinioSecretKey  string
-	MinioPublicURL  string
+	FileStorageType string // "local" (the default) keeps files on disk; others are not built yet
+	// FileStorageDir is where "local" storage keeps files (FILE_STORAGE_DIR).
+	FileStorageDir string
+	// PublicBaseURL is the API's public https address (PUBLIC_BASE_URL), used
+	// to build links to stored files. WhatsApp fetches product photos from it.
+	PublicBaseURL  string
+	MinioURL       string
+	MinioBucket    string
+	MinioAccessKey string
+	MinioSecretKey string
+	MinioPublicURL string
 }
 
 // Load reads configuration from environment variables.
@@ -122,6 +127,8 @@ func Load() (*Config, error) {
 		SMTPPassword:               getEnv("SMTP_PASSWORD", ""),
 		SMTPFromEmail:              getEnv("SMTP_FROM_EMAIL", ""),
 		FileStorageType:            getEnv("FILE_STORAGE_TYPE", "local"),
+		FileStorageDir:             getEnv("FILE_STORAGE_DIR", "./data/files"),
+		PublicBaseURL:              strings.TrimRight(getEnv("PUBLIC_BASE_URL", "http://localhost:8080"), "/"),
 		MinioURL:                   getEnv("MINIO_URL", ""),
 		MinioBucket:                getEnv("MINIO_BUCKET", ""),
 		MinioAccessKey:             getEnv("MINIO_ACCESS_KEY", ""),

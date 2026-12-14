@@ -202,7 +202,7 @@ func (s *service) handleMessage(ctx context.Context, tx *gorm.DB, ev webhooks.In
 	if conv.Mode != ModeBot {
 		return webhooks.EventProcessed, "", nil, nil // someone at the shop answers
 	}
-	replies, err := s.responder.Respond(ctx, *conv, *customer, in)
+	replies, err := s.responder.Respond(ctx, scoped, Turn{Conversation: *conv, Customer: *customer, In: in})
 	if err != nil {
 		return "", "", nil, fmt.Errorf("bot reply: %w", err)
 	}

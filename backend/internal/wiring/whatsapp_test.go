@@ -83,9 +83,15 @@ func (g *fakeGraph) count(pred func(graphCall) bool) int {
 	return n
 }
 
+// textOf is the text of a sent message, plain or the body of buttons or a list.
 func textOf(c graphCall) string {
-	t, _ := c.Body["text"].(map[string]any)
-	s, _ := t["body"].(string)
+	if t, ok := c.Body["text"].(map[string]any); ok {
+		s, _ := t["body"].(string)
+		return s
+	}
+	i, _ := c.Body["interactive"].(map[string]any)
+	b, _ := i["body"].(map[string]any)
+	s, _ := b["text"].(string)
 	return s
 }
 
@@ -281,18 +287,18 @@ func TestWhatsAppLoop(t *testing.T) {
 		t.Fatalf("refused webhooks stored %d events", n)
 	}
 
-	// A customer message lands under the right shop and gets the echo.
+	// A customer message lands under the right shop and gets the main menu.
 	if code := c.postWebhook(hello, nil); code != http.StatusOK {
 		t.Fatalf("webhook: %d", code)
 	}
-	waitFor(t, "echo reply sent", func() bool {
+	waitFor(t, "menu sent", func() bool {
 		return sqlCount("SELECT count(*) FROM messages WHERE direction = 'out' AND status = 'sent'") == 1
 	})
 	sends := graph.sends()
-	if len(sends) != 1 || textOf(sends[0]) != "You said: Muli shani, do you have Chibuku?" ||
+	if len(sends) != 1 || !strings.Contains(textOf(sends[0]), "Hi Mutale, welcome to Mama Joy's Kitchen") ||
 		sends[0].Body["to"] != customerWa || sends[0].Auth != "Bearer shop-token" ||
 		sends[0].Path != "/v24.0/"+shopNumber+"/messages" {
-		t.Fatalf("echo send: %+v", sends)
+		t.Fatalf("menu send: %+v", sends)
 	}
 	waitFor(t, "mark as read", func() bool {
 		return graph.count(func(c graphCall) bool { return c.Body["status"] == "read" && c.Body["message_id"] == "wamid.IN1" }) == 1
@@ -339,7 +345,7 @@ func TestWhatsAppLoop(t *testing.T) {
 		LastMessage  string `json:"last_message"`
 	}](t, env.Data)
 	if code != http.StatusOK || len(convs) != 1 || convs[0].CustomerName != "Mutale Banda" || convs[0].CustomerWaID != customerWa ||
-		convs[0].Mode != "bot" || !convs[0].WindowOpen || !strings.HasPrefix(convs[0].LastMessage, "You said") {
+		convs[0].Mode != "bot" || !convs[0].WindowOpen || !strings.Contains(convs[0].LastMessage, "Mama Joy's Kitchen") {
 		t.Fatalf("conversations: %d %s", code, env.Data)
 	}
 	convID := convs[0].ID

@@ -10,14 +10,18 @@ import (
 
 	"github.com/ChisomoM/kantemba360/backend/db"
 	"github.com/ChisomoM/kantemba360/backend/global"
+	"github.com/ChisomoM/kantemba360/backend/modules/catalog"
 	"github.com/ChisomoM/kantemba360/backend/modules/channels"
 	"github.com/ChisomoM/kantemba360/backend/modules/conversations"
+	"github.com/ChisomoM/kantemba360/backend/modules/flows"
+	"github.com/ChisomoM/kantemba360/backend/modules/orders"
 	"github.com/ChisomoM/kantemba360/backend/modules/sellerbot"
 	"github.com/ChisomoM/kantemba360/backend/modules/shops"
 	config "github.com/ChisomoM/kantemba360/backend/pkg"
 	"github.com/ChisomoM/kantemba360/backend/pkg/channel"
 	"github.com/ChisomoM/kantemba360/backend/pkg/queue"
 	"github.com/ChisomoM/kantemba360/backend/pkg/secrets"
+	"github.com/ChisomoM/kantemba360/backend/pkg/storage"
 	"github.com/ChisomoM/kantemba360/backend/pkg/whatsapp"
 
 	"go.uber.org/zap"
@@ -31,6 +35,8 @@ func ModulePermissions() []string {
 	perms = append(perms, shops.Permissions...)
 	perms = append(perms, channels.Permissions...)
 	perms = append(perms, conversations.Permissions...)
+	perms = append(perms, catalog.Permissions...)
+	perms = append(perms, orders.Permissions...)
 	return perms
 }
 
@@ -117,6 +123,16 @@ func NewApp(ctx context.Context, b *Base) (*global.App, string, error) {
 		GraphURL:   b.Config.WhatsAppGraphURL,
 		APIVersion: b.Config.WhatsAppAPIVersion,
 	}))
+	switch b.Config.FileStorageType {
+	case "", "local":
+		files, err := storage.NewLocal(b.Config.FileStorageDir, b.Config.PublicBaseURL)
+		if err != nil {
+			return nil, "", err
+		}
+		app.Upload = files
+	default:
+		b.Logger.Warnw("FILE_STORAGE_TYPE is not supported yet: photo uploads are off", "type", b.Config.FileStorageType)
+	}
 	if b.Config.WhatsAppAppSecret == "" {
 		b.Logger.Warn("WHATSAPP_APP_SECRET is not set: WhatsApp webhooks will be refused")
 	}
@@ -138,16 +154,23 @@ type Services struct {
 	Channels      channels.Service
 	SellerBot     sellerbot.Service
 	Conversations conversations.Service
+	Catalog       catalog.Service
+	Orders        orders.Service
 }
 
 // NewServices builds the shared module services.
 func NewServices(app *global.App) *Services {
 	ch := channels.NewService(app)
 	sb := sellerbot.NewService(app)
+	cat := catalog.NewService(app)
+	ord := orders.NewService(app, cat)
+	flow := flows.New(cat, ord, nil)
 	return &Services{
 		Channels:      ch,
 		SellerBot:     sb,
-		Conversations: conversations.NewService(app, ch, sb, nil),
+		Conversations: conversations.NewService(app, ch, sb, flow),
+		Catalog:       cat,
+		Orders:        ord,
 	}
 }
 
@@ -157,4 +180,5 @@ func RegisterWorkers(r *queue.Registry, app *global.App, database *gorm.DB) {
 	shops.RegisterWorkers(r, app)
 	sellerbot.RegisterWorkers(r, app)
 	conversations.RegisterWorkers(r, app, database, svc.Conversations)
+	orders.RegisterWorkers(r, app, database, svc.Orders, svc.Conversations)
 }

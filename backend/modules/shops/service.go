@@ -223,6 +223,17 @@ func (s *service) Update(db *gorm.DB, req UpdateRequest) (*ShopDTO, error) {
 		}
 		updates[col] = string(*raw)
 	}
+	if req.DeliveryOptions != nil {
+		var d DeliveryOptions
+		if err := json.Unmarshal(*req.DeliveryOptions, &d); err != nil {
+			return nil, ErrInvalidJSON
+		}
+		if d.DeliveryFeeNgwee < 0 || d.DeliveryFeeNgwee > 100_000_00 {
+			return nil, ErrBadDeliveryFee
+		}
+		b, _ := json.Marshal(d) // keep only the fields we know
+		updates["delivery_options"] = string(b)
+	}
 	if req.TPIN != nil {
 		tpin := strings.TrimSpace(*req.TPIN)
 		if err := ValidateTPIN(tpin); err != nil {
@@ -254,7 +265,7 @@ func isUniqueViolation(err error) bool {
 func IsValidationError(err error) bool {
 	for _, target := range []error{
 		ErrShopNameRequired, ErrInvalidSlug, ErrReservedSlug, ErrInvalidPhone,
-		ErrInvalidEmail, ErrInvalidTPIN, ErrInvalidJSON, auth.ErrWeakPassword,
+		ErrInvalidEmail, ErrInvalidTPIN, ErrInvalidJSON, ErrBadDeliveryFee, auth.ErrWeakPassword,
 	} {
 		if errors.Is(err, target) {
 			return true

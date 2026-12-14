@@ -6,8 +6,8 @@ import { cn } from "@/lib/utils";
 
 const nav = [
   { to: "/dashboard", label: "Overview", icon: LayoutDashboard, ready: true },
-  { to: "/dashboard/orders", label: "Orders", icon: ShoppingBag, ready: false },
-  { to: "/dashboard/products", label: "Products", icon: Package, ready: false },
+  { to: "/dashboard/orders", label: "Orders", icon: ShoppingBag, ready: true },
+  { to: "/dashboard/products", label: "Products", icon: Package, ready: true },
   { to: "/dashboard/whatsapp", label: "WhatsApp", icon: MessageCircle, ready: false },
 ];
 

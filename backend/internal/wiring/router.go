@@ -2,16 +2,20 @@ package wiring
 
 import (
 	"net/http"
+	"regexp"
 	"strings"
 
 	"github.com/ChisomoM/kantemba360/backend/global"
 	"github.com/ChisomoM/kantemba360/backend/middleware"
 	"github.com/ChisomoM/kantemba360/backend/modules/auth"
+	"github.com/ChisomoM/kantemba360/backend/modules/catalog"
 	"github.com/ChisomoM/kantemba360/backend/modules/channels"
 	"github.com/ChisomoM/kantemba360/backend/modules/controlhub"
 	"github.com/ChisomoM/kantemba360/backend/modules/conversations"
+	"github.com/ChisomoM/kantemba360/backend/modules/orders"
 	"github.com/ChisomoM/kantemba360/backend/modules/shops"
 	"github.com/ChisomoM/kantemba360/backend/modules/webhooks"
+	"github.com/ChisomoM/kantemba360/backend/pkg/storage"
 	"github.com/ChisomoM/kantemba360/backend/routes"
 
 	"github.com/labstack/echo/v4"
@@ -32,7 +36,17 @@ func NewRouter(app *global.App, database *gorm.DB, defaultTenantID string) *echo
 	// reverse proxy), so clients can't fake their IP to dodge rate limits.
 	e.IPExtractor = echo.ExtractIPFromXFFHeader()
 	e.Use(echomw.Recover())
-	e.Use(echomw.BodyLimit("1M"))
+	// 1 MB for everything except product photo uploads, which may be 5 MB.
+	e.Use(echomw.BodyLimitWithConfig(echomw.BodyLimitConfig{
+		Limit: "1M",
+		Skipper: func(c echo.Context) bool {
+			return c.Request().Method == http.MethodPost && photoUpload.MatchString(c.Request().URL.Path)
+		},
+	}))
+	e.Use(echomw.BodyLimitWithConfig(echomw.BodyLimitConfig{
+		Limit:   "6M",
+		Skipper: func(c echo.Context) bool { return !photoUpload.MatchString(c.Request().URL.Path) },
+	}))
 	e.Use(middleware.LoggerMiddleware(logger))
 	e.Use(middleware.CORSMiddleware(middleware.CORSConfig{
 		AllowedOrigins: splitOrigins(cfg.CORSAllowedOrigins),
@@ -49,6 +63,20 @@ func NewRouter(app *global.App, database *gorm.DB, defaultTenantID string) *echo
 		}
 		return c.JSON(http.StatusOK, map[string]string{"status": "ok"})
 	})
+
+	// Stored files (product photos). WhatsApp fetches them from here, so this
+	// must be reachable at PUBLIC_BASE_URL over https in production.
+	if files, ok := app.Upload.(*storage.Local); ok {
+		e.GET("/files/:bucket/*", func(c echo.Context) error {
+			p, err := files.Path(c.Param("bucket"), c.Param("*"))
+			if err != nil {
+				return echo.ErrNotFound
+			}
+			c.Response().Header().Set("Cache-Control", "public, max-age=604800")
+			c.Response().Header().Set("X-Content-Type-Options", "nosniff")
+			return c.File(p)
+		})
+	}
 
 	authService := auth.NewService(app)
 	authHandler := auth.NewHandler(authService)
@@ -106,12 +134,14 @@ func NewRouter(app *global.App, database *gorm.DB, defaultTenantID string) *echo
 	shops.RegisterRoutes(api, shopsHandler, require)
 	channels.RegisterRoutes(api, channelsHandler, require)
 	conversations.RegisterRoutes(api, conversationsHandler, require)
-
-	// Feature modules register their routes here, e.g.
-	//   catalog.RegisterRoutes(api, catalog.NewHandler(catalog.NewService(app)), require)
+	catalog.RegisterRoutes(api, catalog.NewHandler(svc.Catalog), require)
+	orders.RegisterRoutes(api, orders.NewHandler(svc.Orders), require)
 
 	return e
 }
+
+// photoUpload matches POST /api/v1/products/:id/images.
+var photoUpload = regexp.MustCompile(`^/api/v1/products/[^/]+/images/?$`)
 
 func splitOrigins(s string) []string {
 	var out []string

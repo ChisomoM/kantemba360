@@ -52,6 +52,8 @@ export class ApiError extends Error {
 interface RequestOptions {
   method?: "GET" | "POST" | "PUT" | "DELETE";
   body?: unknown;
+  /** A multipart form (file uploads) sent instead of a JSON body. */
+  form?: FormData;
   /** Shop link for routes that run before sign-in (login, forgot password). */
   tenant?: string;
   /** Send the access token. Default true. */
@@ -60,13 +62,13 @@ interface RequestOptions {
 
 async function send(path: string, opts: RequestOptions, token?: string): Promise<Response> {
   const headers: Record<string, string> = { Accept: "application/json" };
-  if (opts.body !== undefined) headers["Content-Type"] = "application/json";
+  if (opts.body !== undefined && !opts.form) headers["Content-Type"] = "application/json";
   if (opts.tenant) headers["X-Tenant"] = opts.tenant;
   if (token) headers.Authorization = `Bearer ${token}`;
   return fetch(`${API_URL}/${path.replace(/^\/+/, "")}`, {
     method: opts.method ?? "GET",
     headers,
-    body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
+    body: opts.form ?? (opts.body === undefined ? undefined : JSON.stringify(opts.body)),
   });
 }
 

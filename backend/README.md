@@ -60,6 +60,18 @@ version 8. When upgrading River, add a new migration rather than editing it.
 | GET | `/api/v1/conversations/:id/messages` | Its messages, oldest first |
 | POST | `/api/v1/conversations/:id/messages` | Reply as staff; takes the chat over from the bot |
 | PUT | `/api/v1/conversations/:id/mode` | `bot` or `human` |
+| GET, POST | `/api/v1/categories` | Product categories, with product counts |
+| PUT, DELETE | `/api/v1/categories/:id` | Rename or delete (its products keep, with no category) |
+| GET | `/api/v1/products` | `?category_id=` (or `none`), `q`, `offset`, `limit`; returns `{items, total}` |
+| GET, PUT, DELETE | `/api/v1/products/:id` | One product with its options and photos |
+| POST | `/api/v1/products` | Prices in ngwee (K1 = 100); options may have their own price and stock |
+| PUT | `/api/v1/products/:id/stock` | Set stock for the product or one option |
+| POST | `/api/v1/products/:id/images` | Upload (`file`, JPEG or PNG, 5 MB) or `{"url": "https://..."}` |
+| DELETE | `/api/v1/products/:id/images/:image_id` | Remove a photo |
+| GET | `/api/v1/orders` | `?status=paid,preparing`, `offset`, `limit`; returns `{items, total}` |
+| GET | `/api/v1/orders/:id` | One order with its history |
+| PUT | `/api/v1/orders/:id/status` | Move it on; the customer is told in WhatsApp |
+| GET | `/files/media/...` | Uploaded photos (local storage) |
 
 Responses are `{"status": 0, "message": "success", "data": ...}`; errors have
 a non-zero status and a message.
@@ -68,6 +80,27 @@ Sessions: a 15-minute access JWT plus a 30-day refresh token that changes on
 every refresh. Using an old refresh token again signs the user out everywhere.
 
 WhatsApp setup and the message flow: [docs/WHATSAPP_SETUP.md](docs/WHATSAPP_SETUP.md).
+
+## Ordering in WhatsApp
+
+Customers order with buttons and lists (`modules/flows`): browse categories,
+open a product (photo, price, description), add to cart, check out, pick
+pickup or delivery (typing an address or sharing a location), and confirm.
+Confirming places the order in one transaction: it prices every line again,
+takes stock with a guarded update (so two customers can't both get the last
+one), numbers the order per shop and messages the shop's owners on the admin
+number. A second tap on Confirm returns the same order. Cancelling an order
+puts its stock back once.
+
+Order statuses: `awaiting_payment`, `payment_failed`, `paid`, `preparing`,
+`ready`, `completed`, `cancelled`. The allowed moves are in
+`modules/orders/models.go`. Until payments land in Phase 3, the shop marks an
+order paid from the dashboard.
+
+Product photos are stored on disk under `FILE_STORAGE_DIR` and served at
+`PUBLIC_BASE_URL/files/...`. WhatsApp downloads them from there, so in
+production `PUBLIC_BASE_URL` must be the API's public https address, and the
+folder belongs in your backups.
 
 ## Jobs
 

@@ -3,6 +3,7 @@ package queue
 import (
 	"context"
 	"log/slog"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -64,5 +65,10 @@ func NewWorkerClient(pool *pgxpool.Pool, r *Registry, cfg WorkerConfig) (*river.
 		Queues:  map[string]river.QueueConfig{river.QueueDefault: {MaxWorkers: cfg.Concurrency}},
 		Workers: r.workers,
 		Logger:  cfg.Logger,
+		// Jobs are enqueued by the API through database/sql, which can't
+		// wake the worker, so the worker looks for new jobs often. A customer
+		// waits on two jobs per reply (handle the message, send the answer).
+		FetchCooldown:     50 * time.Millisecond,
+		FetchPollInterval: 200 * time.Millisecond,
 	})
 }

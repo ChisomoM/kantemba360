@@ -247,6 +247,22 @@ func TestSendPayloads(t *testing.T) {
 	}
 }
 
+func TestSendButtonsWithPhoto(t *testing.T) {
+	g, a := newMock(t)
+	_, err := a.Send(context.Background(), acct, channel.OutboundMessage{
+		To: "260971234567", Type: channel.TypeButtons, Text: "Chibuku, K25.00",
+		Image:   &channel.Image{Link: "https://example.com/p.jpg"},
+		Buttons: []channel.Button{{ID: "a:1", Title: "Add to cart"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	header := g.requests[0].Body["interactive"].(map[string]any)["header"].(map[string]any)
+	if header["type"] != "image" || header["image"].(map[string]any)["link"] != "https://example.com/p.jpg" {
+		t.Fatalf("photo header: %v", header)
+	}
+}
+
 func TestSendValidatesBeforeCalling(t *testing.T) {
 	g, a := newMock(t)
 	bad := []channel.OutboundMessage{

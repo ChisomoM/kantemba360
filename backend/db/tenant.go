@@ -34,3 +34,13 @@ func EnsureDefaultTenant(base *gorm.DB, slug string) (string, error) {
 	}
 	return tenant.ID.String(), nil
 }
+
+// TenantOf returns the tenant a session from ForTenant is limited to, or "".
+func TenantOf(scoped *gorm.DB) string {
+	if v, ok := scoped.Get(models.TenantIDKey); ok {
+		if id, ok := v.(string); ok {
+			return id
+		}
+	}
+	return ""
+}

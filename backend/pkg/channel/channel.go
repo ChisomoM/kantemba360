@@ -176,7 +176,7 @@ type OutboundMessage struct {
 	Footer    string    `json:"footer,omitempty"`
 	Buttons   []Button  `json:"buttons,omitempty"`
 	List      *List     `json:"list,omitempty"`
-	Image     *Image    `json:"image,omitempty"`
+	Image     *Image    `json:"image,omitempty"` // for buttons: a photo shown above the text
 	Template  *Template `json:"template,omitempty"`
 	ReplyToID string    `json:"reply_to_id,omitempty"` // quote this inbound message
 }
@@ -211,6 +211,8 @@ const (
 	MaxListRowTitle  = 24
 	MaxListButton    = 20
 	MaxInteractiveTx = 1024
+	MaxHeader        = 60
+	MaxRowDesc       = 72
 )
 
 // ErrInvalidMessage wraps problems found by Validate.
@@ -224,6 +226,9 @@ func (m OutboundMessage) Validate() error {
 	if m.To == "" {
 		return bad("recipient is required")
 	}
+	if len([]rune(m.Header)) > MaxHeader {
+		return bad("header must be at most %d characters", MaxHeader)
+	}
 	switch m.Type {
 	case TypeText:
 		if m.Text == "" || len([]rune(m.Text)) > MaxTextLength {
@@ -235,6 +240,9 @@ func (m OutboundMessage) Validate() error {
 		}
 		if len(m.Buttons) == 0 || len(m.Buttons) > MaxButtons {
 			return bad("1 to %d buttons are allowed", MaxButtons)
+		}
+		if m.Image != nil && m.Image.Link == "" && m.Image.MediaID == "" {
+			return bad("a button message photo needs a link or a media id")
 		}
 		for _, b := range m.Buttons {
 			if b.ID == "" || b.Title == "" || len([]rune(b.Title)) > MaxButtonTitle {

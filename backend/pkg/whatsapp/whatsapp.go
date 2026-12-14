@@ -409,7 +409,18 @@ func buildPayload(msg channel.OutboundMessage) (map[string]any, error) {
 			"body":   map[string]string{"text": msg.Text},
 			"action": action,
 		}
-		if msg.Header != "" {
+		switch {
+		case kind == "button" && msg.Image != nil:
+			// A photo above the buttons, so a product and its buttons
+			// arrive as one message.
+			img := map[string]string{}
+			if msg.Image.MediaID != "" {
+				img["id"] = msg.Image.MediaID
+			} else {
+				img["link"] = msg.Image.Link
+			}
+			body["header"] = map[string]any{"type": "image", "image": img}
+		case msg.Header != "":
 			body["header"] = map[string]string{"type": "text", "text": msg.Header}
 		}
 		if msg.Footer != "" {

@@ -131,3 +131,29 @@ func RegisterWorkers(r *queue.Registry, app *global.App) {
 		return nil
 	})
 }
+
+// NotifyOwners queues a message from the admin number to every owner of a
+// shop, inside tx. It does nothing when the admin number isn't configured.
+//
+// Meta only lets a business send free text within 24 hours of the owner's
+// last message to the admin number; outside that a template is needed
+// (Phase 5), and the send fails and is logged.
+func NotifyOwners(ctx context.Context, app *global.App, tx *gorm.DB, tenantID, text string) error {
+	if _, ok := channels.AdminAccount(app); !ok {
+		return nil
+	}
+	var phones []string
+	if err := tx.Raw(`
+		SELECT phone FROM users
+		WHERE tenant_id = ? AND role_slug = ? AND is_active AND deleted_at IS NULL AND phone <> ''`,
+		tenantID, db.RoleOwner).Scan(&phones).Error; err != nil {
+		return err
+	}
+	for _, p := range phones {
+		job := SendJob{To: strings.TrimPrefix(p, "+"), Text: text}
+		if err := app.Queue.EnqueueTx(ctx, tx, job, &queue.Options{MaxAttempts: 5}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
