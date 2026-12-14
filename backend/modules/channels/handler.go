@@ -15,6 +15,8 @@ type Handler interface {
 	List(c echo.Context) error
 	ConnectWhatsApp(c echo.Context) error
 	Disconnect(c echo.Context) error
+	Templates(c echo.Context) error
+	SyncTemplates(c echo.Context) error
 }
 
 type handler struct {
@@ -66,4 +68,30 @@ func (h *handler) Disconnect(c echo.Context) error {
 		return c.JSON(http.StatusInternalServerError, response.Error("Could not disconnect"))
 	}
 	return c.JSON(http.StatusOK, response.SuccessWithMessage("Disconnected", nil))
+}
+
+// Templates handles GET /api/v1/channels/templates.
+func (h *handler) Templates(c echo.Context) error {
+	list, err := h.service.Templates(c.Get("db").(*gorm.DB))
+	if errors.Is(err, ErrNoWaba) {
+		return c.JSON(http.StatusOK, response.Success([]any{}))
+	}
+	if err != nil {
+		c.Logger().Errorf("list templates: %v", err)
+		return c.JSON(http.StatusInternalServerError, response.Error("Could not load message templates"))
+	}
+	return c.JSON(http.StatusOK, response.Success(list))
+}
+
+// SyncTemplates handles POST /api/v1/channels/templates/sync.
+func (h *handler) SyncTemplates(c echo.Context) error {
+	err := h.service.SyncTemplates(c.Request().Context(), c.Get("db").(*gorm.DB))
+	if errors.Is(err, ErrNoWaba) {
+		return c.JSON(http.StatusBadRequest, response.Error(err.Error()))
+	}
+	if err != nil {
+		c.Logger().Errorf("sync templates: %v", err)
+		return c.JSON(http.StatusInternalServerError, response.Error("Could not start the check"))
+	}
+	return c.JSON(http.StatusAccepted, response.SuccessWithMessage("Checking templates with Meta", nil))
 }

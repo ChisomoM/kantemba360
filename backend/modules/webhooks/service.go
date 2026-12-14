@@ -56,6 +56,17 @@ func (s *service) Store(ctx context.Context, platformDB *gorm.DB, batch channel.
 			ProviderMessageID: st.ProviderMessageID, DedupeKey: st.ProviderMessageID + ":" + st.Status, Payload: string(payload),
 		})
 	}
+	for _, tu := range batch.Templates {
+		payload, err := json.Marshal(tu)
+		if err != nil {
+			return 0, err
+		}
+		key := fmt.Sprintf("template:%s:%s:%s:%s:%d", tu.AccountRef, tu.Name, tu.Language, tu.Status, tu.Timestamp.Unix())
+		events = append(events, InboundEvent{
+			Provider: tu.Provider, Kind: KindTemplate, ChannelRef: tu.AccountRef,
+			ProviderMessageID: tu.TemplateID, DedupeKey: key, Payload: string(payload),
+		})
+	}
 	if len(events) == 0 {
 		return 0, nil
 	}

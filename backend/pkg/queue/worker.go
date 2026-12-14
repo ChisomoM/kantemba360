@@ -14,8 +14,9 @@ import (
 // Registry collects job handlers. Modules add theirs with Handle; the worker
 // binary builds a client from the registry.
 type Registry struct {
-	workers *river.Workers
-	kinds   []string
+	workers  *river.Workers
+	kinds    []string
+	periodic []*river.PeriodicJob
 }
 
 // NewRegistry returns an empty registry.
@@ -35,6 +36,17 @@ func Handle[T Job](r *Registry, fn func(ctx context.Context, job T) error) {
 	}))
 	var zero T
 	r.kinds = append(r.kinds, zero.Kind())
+}
+
+// Every enqueues the job that make returns once every interval, and once
+// when the worker starts. With several workers running, only the elected
+// leader enqueues it. The job needs its own handler (Handle).
+func (r *Registry) Every(interval time.Duration, make func() Job) {
+	r.periodic = append(r.periodic, river.NewPeriodicJob(
+		river.PeriodicInterval(interval),
+		func() (river.JobArgs, *river.InsertOpts) { return make(), nil },
+		&river.PeriodicJobOpts{RunOnStart: true},
+	))
 }
 
 type attemptKey struct{}
@@ -62,9 +74,10 @@ func NewWorkerClient(pool *pgxpool.Pool, r *Registry, cfg WorkerConfig) (*river.
 		cfg.Concurrency = 10
 	}
 	return river.NewClient(riverpgxv5.New(pool), &river.Config{
-		Queues:  map[string]river.QueueConfig{river.QueueDefault: {MaxWorkers: cfg.Concurrency}},
-		Workers: r.workers,
-		Logger:  cfg.Logger,
+		Queues:       map[string]river.QueueConfig{river.QueueDefault: {MaxWorkers: cfg.Concurrency}},
+		Workers:      r.workers,
+		PeriodicJobs: r.periodic,
+		Logger:       cfg.Logger,
 		// Jobs are enqueued by the API through database/sql, which can't
 		// wake the worker, so the worker looks for new jobs often. A customer
 		// waits on two jobs per reply (handle the message, send the answer).

@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"sort"
+	"strings"
 	"time"
 )
 
@@ -121,10 +122,26 @@ type StatusUpdate struct {
 	Raw               json.RawMessage `json:"raw,omitempty"`
 }
 
+// TemplateUpdate is the provider's review result for a message template
+// (approved, rejected, paused...).
+type TemplateUpdate struct {
+	Provider string `json:"provider"`
+	// AccountRef is the business account the template belongs to: for
+	// WhatsApp, the WABA id.
+	AccountRef string    `json:"account_ref"`
+	TemplateID string    `json:"template_id"`
+	Name       string    `json:"name"`
+	Language   string    `json:"language"`
+	Status     string    `json:"status"` // e.g. APPROVED, REJECTED, PAUSED
+	Reason     string    `json:"reason,omitempty"`
+	Timestamp  time.Time `json:"timestamp"`
+}
+
 // Batch is everything one webhook call carried.
 type Batch struct {
-	Messages []InboundMessage
-	Statuses []StatusUpdate
+	Messages  []InboundMessage
+	Statuses  []StatusUpdate
+	Templates []TemplateUpdate
 }
 
 // Button is one reply button.
@@ -165,6 +182,13 @@ type Template struct {
 	Name     string   `json:"name"`
 	Language string   `json:"language"`         // e.g. en_US
 	Params   []string `json:"params,omitempty"` // body placeholders {{1}}, {{2}}, ...
+	// Payloads are what each quick reply button of the template sends back
+	// when tapped, in button order. The button titles are fixed in the
+	// template itself.
+	Payloads []string `json:"payloads,omitempty"`
+	// Code fills an authentication template's one-time code and its copy
+	// button.
+	Code string `json:"code,omitempty"`
 }
 
 // OutboundMessage is one message the business sends.
@@ -276,6 +300,14 @@ func (m OutboundMessage) Validate() error {
 		if m.Template == nil || m.Template.Name == "" || m.Template.Language == "" {
 			return bad("a template needs a name and a language")
 		}
+		if len(m.Template.Payloads) > 10 {
+			return bad("a template has at most 10 buttons")
+		}
+		for _, p := range m.Template.Params {
+			if p == "" || strings.ContainsAny(p, "\n\t") || strings.Contains(p, "     ") {
+				return bad("template values must be non-empty, on one line, without tabs or runs of spaces")
+			}
+		}
 	default:
 		return bad("unknown type %q", m.Type)
 	}
@@ -377,4 +409,53 @@ func (r *Registry) Providers() []string {
 	}
 	sort.Strings(out)
 	return out
+}
+
+// Template categories.
+const (
+	CategoryUtility        = "UTILITY"
+	CategoryAuthentication = "AUTHENTICATION"
+)
+
+// Template review statuses, as Meta names them.
+const (
+	TemplatePending  = "PENDING"
+	TemplateApproved = "APPROVED"
+	TemplateRejected = "REJECTED"
+	TemplatePaused   = "PAUSED"
+	TemplateDisabled = "DISABLED"
+)
+
+// TemplateDef describes a template to submit for review.
+type TemplateDef struct {
+	Name     string
+	Language string
+	Category string
+	// Body uses {{1}}, {{2}}... for values. Unused for authentication
+	// templates, whose wording the provider sets.
+	Body     string
+	Examples []string // one example value per placeholder
+	Footer   string
+	Buttons  []string // quick reply button titles
+	// CodeExpiryMinutes is shown under an authentication template's code.
+	CodeExpiryMinutes int
+}
+
+// TemplateInfo is a template as the provider has it.
+type TemplateInfo struct {
+	ID       string
+	Name     string
+	Language string
+	Category string
+	Status   string
+	Reason   string
+}
+
+// TemplateManager is implemented by adapters whose provider reviews
+// templates per business account.
+type TemplateManager interface {
+	// CreateTemplate submits a template for review.
+	CreateTemplate(ctx context.Context, acct Account, accountRef string, def TemplateDef) (TemplateInfo, error)
+	// ListTemplates returns the business account's templates.
+	ListTemplates(ctx context.Context, acct Account, accountRef string) ([]TemplateInfo, error)
 }

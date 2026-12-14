@@ -21,6 +21,16 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
+// ownerWrote records that the owner wrote to the admin number in the last
+// day, so the seller bot may send them free messages.
+func ownerWrote(t *testing.T, base *Base, waID string) {
+	t.Helper()
+	if err := base.DB.Exec(`INSERT INTO seller_sessions (wa_id, window_expires_at) VALUES (?, now() + interval '1 day')
+		ON CONFLICT (wa_id) DO UPDATE SET window_expires_at = EXCLUDED.window_expires_at`, waID).Error; err != nil {
+		t.Fatal(err)
+	}
+}
+
 // startWorker runs the background jobs the way cmd/worker does.
 func startWorker(t *testing.T, app *global.App, base *Base) {
 	t.Helper()
@@ -131,6 +141,7 @@ func TestWhatsAppOrder(t *testing.T) {
 	}, auth); code != http.StatusCreated {
 		t.Fatalf("connect: %d %s", code, env.Message)
 	}
+	ownerWrote(t, base, "260977000111")
 	if code, env := c.do(http.MethodPut, "/api/v1/shops/me", map[string]any{
 		"delivery_options": map[string]any{"pickup": true, "delivery": true, "delivery_fee_ngwee": 3000},
 	}, auth); code != http.StatusOK {

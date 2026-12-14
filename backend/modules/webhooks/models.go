@@ -31,8 +31,9 @@ func (InboundEvent) TableName() string { return "inbound_events" }
 
 // Event kinds and statuses.
 const (
-	KindMessage = "message"
-	KindStatus  = "status"
+	KindMessage  = "message"
+	KindStatus   = "status"
+	KindTemplate = "template" // a template review result
 
 	EventPending   = "pending"
 	EventProcessed = "processed"

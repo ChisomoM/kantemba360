@@ -19,6 +19,7 @@ import (
 	"github.com/ChisomoM/kantemba360/backend/modules/sellerbot"
 	"github.com/ChisomoM/kantemba360/backend/modules/sellerdesk"
 	"github.com/ChisomoM/kantemba360/backend/modules/shops"
+	"github.com/ChisomoM/kantemba360/backend/modules/templates"
 	config "github.com/ChisomoM/kantemba360/backend/pkg"
 	"github.com/ChisomoM/kantemba360/backend/pkg/channel"
 	"github.com/ChisomoM/kantemba360/backend/pkg/llm/claude"
@@ -208,6 +209,7 @@ func NewServices(app *global.App) *Services {
 func RegisterWorkers(r *queue.Registry, app *global.App, database *gorm.DB) {
 	svc := NewServices(app)
 	shops.RegisterWorkers(r, app)
+	templates.RegisterWorkers(r, app, database)
 	sellerbot.RegisterWorkers(r, app)
 	conversations.RegisterWorkers(r, app, database, svc.Conversations)
 	orders.RegisterWorkers(r, app, database, svc.Orders, svc.Conversations)

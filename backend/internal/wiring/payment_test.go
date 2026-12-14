@@ -43,6 +43,7 @@ func TestWhatsAppPayment(t *testing.T) {
 	}, auth); code != http.StatusCreated {
 		t.Fatalf("connect: %d %s", code, env.Message)
 	}
+	ownerWrote(t, base, "260977000111")
 	code, env = c.do(http.MethodPost, "/api/v1/products", map[string]any{"name": "Chicken and chips", "price_ngwee": 6000, "stock_qty": 10}, auth)
 	if code != http.StatusCreated {
 		t.Fatalf("product: %d %s", code, env.Message)

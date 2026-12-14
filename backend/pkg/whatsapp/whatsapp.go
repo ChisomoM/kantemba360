@@ -106,6 +106,7 @@ type webhook struct {
 	Object string `json:"object"`
 	Entry  []struct {
 		ID      string `json:"id"` // WABA id
+		Time    int64  `json:"time"`
 		Changes []struct {
 			Field string `json:"field"`
 			Value struct {
@@ -122,6 +123,13 @@ type webhook struct {
 				} `json:"contacts"`
 				Messages []json.RawMessage `json:"messages"`
 				Statuses []json.RawMessage `json:"statuses"`
+
+				// message_template_status_update
+				Event        string      `json:"event"`
+				TemplateID   json.Number `json:"message_template_id"`
+				TemplateName string      `json:"message_template_name"`
+				TemplateLang string      `json:"message_template_language"`
+				Reason       string      `json:"reason"`
 			} `json:"value"`
 		} `json:"changes"`
 	} `json:"entry"`
@@ -190,8 +198,9 @@ type status struct {
 	} `json:"errors"`
 }
 
-// Parse implements channel.Adapter. Changes other than "messages" (account
-// updates, template reviews) are skipped; they come in later phases.
+// Parse implements channel.Adapter. It reads "messages" changes (messages
+// and delivery receipts) and template review results; other changes, such
+// as account updates, are skipped.
 func (a *Adapter) Parse(body []byte) (channel.Batch, error) {
 	var hook webhook
 	if err := json.Unmarshal(body, &hook); err != nil {
@@ -203,6 +212,27 @@ func (a *Adapter) Parse(body []byte) (channel.Batch, error) {
 	var batch channel.Batch
 	for _, entry := range hook.Entry {
 		for _, change := range entry.Changes {
+			if change.Field == "message_template_status_update" {
+				v := change.Value
+				if v.TemplateName == "" || v.Event == "" {
+					continue
+				}
+				reason := v.Reason
+				if reason == "NONE" {
+					reason = ""
+				}
+				batch.Templates = append(batch.Templates, channel.TemplateUpdate{
+					Provider:   channel.ProviderWhatsApp,
+					AccountRef: entry.ID,
+					TemplateID: v.TemplateID.String(),
+					Name:       v.TemplateName,
+					Language:   v.TemplateLang,
+					Status:     v.Event,
+					Reason:     reason,
+					Timestamp:  time.Unix(entry.Time, 0).UTC(),
+				})
+				continue
+			}
 			if change.Field != "messages" {
 				continue
 			}
@@ -521,12 +551,32 @@ func buildPayload(msg channel.OutboundMessage) (map[string]any, error) {
 			"name":     msg.Template.Name,
 			"language": map[string]string{"code": msg.Template.Language},
 		}
-		if len(msg.Template.Params) > 0 {
-			var params []map[string]string
-			for _, v := range msg.Template.Params {
-				params = append(params, map[string]string{"type": "text", "text": v})
+		var components []map[string]any
+		params := msg.Template.Params
+		if msg.Template.Code != "" {
+			params = []string{msg.Template.Code}
+		}
+		if len(params) > 0 {
+			var ps []map[string]string
+			for _, v := range params {
+				ps = append(ps, map[string]string{"type": "text", "text": v})
 			}
-			t["components"] = []map[string]any{{"type": "body", "parameters": params}}
+			components = append(components, map[string]any{"type": "body", "parameters": ps})
+		}
+		if msg.Template.Code != "" {
+			components = append(components, map[string]any{
+				"type": "button", "sub_type": "url", "index": "0",
+				"parameters": []map[string]string{{"type": "text", "text": msg.Template.Code}},
+			})
+		}
+		for i, payload := range msg.Template.Payloads {
+			components = append(components, map[string]any{
+				"type": "button", "sub_type": "quick_reply", "index": strconv.Itoa(i),
+				"parameters": []map[string]string{{"type": "payload", "payload": payload}},
+			})
+		}
+		if len(components) > 0 {
+			t["components"] = components
 		}
 		p["type"] = "template"
 		p["template"] = t

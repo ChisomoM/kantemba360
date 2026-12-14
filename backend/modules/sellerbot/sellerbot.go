@@ -11,10 +11,12 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"time"
 
 	"github.com/ChisomoM/kantemba360/backend/db"
 	"github.com/ChisomoM/kantemba360/backend/global"
 	"github.com/ChisomoM/kantemba360/backend/modules/channels"
+	"github.com/ChisomoM/kantemba360/backend/modules/templates"
 	"github.com/ChisomoM/kantemba360/backend/pkg/channel"
 	"github.com/ChisomoM/kantemba360/backend/pkg/queue"
 
@@ -135,32 +137,63 @@ func RegisterWorkers(r *queue.Registry, app *global.App) {
 // NotifyOwners queues a message from the admin number to every owner of a
 // shop, inside tx. It does nothing when the admin number isn't configured.
 //
-// Meta only lets a business send free text within 24 hours of the owner's
-// last message to the admin number; outside that a template is needed, and
-// the send fails and is logged.
+// WhatsApp only lets the admin number send free messages within 24 hours of
+// the owner's last message to it. An owner outside that window gets the
+// general notice template with the text instead, once Meta has approved it.
 func NotifyOwners(ctx context.Context, app *global.App, tx *gorm.DB, tenantID, text string) error {
-	return NotifyOwnersMessage(ctx, app, tx, tenantID, channel.OutboundMessage{Type: channel.TypeText, Text: text})
+	return NotifyOwnersOr(ctx, app, tx, tenantID, channel.OutboundMessage{Type: channel.TypeText, Text: text}, nil)
 }
 
 // NotifyOwnersMessage is NotifyOwners for a message with buttons or a list.
 func NotifyOwnersMessage(ctx context.Context, app *global.App, tx *gorm.DB, tenantID string, msg channel.OutboundMessage) error {
+	return NotifyOwnersOr(ctx, app, tx, tenantID, msg, nil)
+}
+
+// NotifyOwnersOr is NotifyOwnersMessage with the template to send to owners
+// whose 24-hour window has closed. With tmpl nil they get the general
+// notice template carrying msg's text.
+func NotifyOwnersOr(ctx context.Context, app *global.App, tx *gorm.DB, tenantID string, msg channel.OutboundMessage, tmpl *channel.Template) error {
 	if _, ok := channels.AdminAccount(app); !ok {
 		return nil
 	}
-	var phones []string
-	if err := tx.Raw(`
-		SELECT phone FROM users
-		WHERE tenant_id = ? AND role_slug = ? AND is_active AND deleted_at IS NULL AND phone <> ''`,
-		tenantID, db.RoleOwner).Scan(&phones).Error; err != nil {
+	plain := tx.Session(&gorm.Session{NewDB: true})
+	var owners []struct {
+		Phone   string
+		Expires *time.Time
+	}
+	if err := plain.Raw(`
+		SELECT u.phone, s.window_expires_at AS expires
+		FROM users u
+		LEFT JOIN seller_sessions s ON s.wa_id = ltrim(u.phone, '+')
+		WHERE u.tenant_id = ? AND u.role_slug = ? AND u.is_active AND u.deleted_at IS NULL AND u.phone <> ''`,
+		tenantID, db.RoleOwner).Scan(&owners).Error; err != nil {
 		return err
 	}
-	for _, p := range phones {
-		job := SendJob{To: strings.TrimPrefix(p, "+")}
-		if msg.Type == channel.TypeText && msg.Image == nil {
-			job.Text = msg.Text
-		} else {
-			m := msg
-			job.Message = &m
+	now := time.Now()
+	for _, o := range owners {
+		job := SendJob{To: strings.TrimPrefix(o.Phone, "+")}
+		switch {
+		case o.Expires != nil && o.Expires.After(now):
+			if msg.Type == channel.TypeText && msg.Image == nil {
+				job.Text = msg.Text
+			} else {
+				m := msg
+				job.Message = &m
+			}
+		default:
+			t := tmpl
+			if t == nil {
+				var shop string
+				if err := plain.Raw(`SELECT display_name FROM shops WHERE tenant_id = ?`, tenantID).Scan(&shop).Error; err != nil {
+					return err
+				}
+				t = templates.New(templates.OwnerNotice, []string{ActionID(tenantID, "sm")}, shop, msg.Text)
+			}
+			if !templates.Approved(plain, app.Config.WhatsAppAdminWabaID, t.Name) {
+				app.Logger.Infow("owner not told: 24-hour window closed and no approved template", "tenant", tenantID, "template", t.Name)
+				continue
+			}
+			job.Message = &channel.OutboundMessage{Type: channel.TypeTemplate, Template: t}
 		}
 		if err := app.Queue.EnqueueTx(ctx, tx, job, &queue.Options{MaxAttempts: 5}); err != nil {
 			return err

@@ -20,6 +20,7 @@ import (
 	"github.com/ChisomoM/kantemba360/backend/modules/orders"
 	"github.com/ChisomoM/kantemba360/backend/modules/sellerbot"
 	"github.com/ChisomoM/kantemba360/backend/modules/shops"
+	"github.com/ChisomoM/kantemba360/backend/modules/templates"
 	"github.com/ChisomoM/kantemba360/backend/pkg/channel"
 	"github.com/ChisomoM/kantemba360/backend/pkg/payments"
 	"github.com/ChisomoM/kantemba360/backend/pkg/queue"
@@ -453,12 +454,21 @@ func (s *service) Complete(ctx context.Context, scoped *gorm.DB, id uuid.UUID, r
 			if _, err := s.orders.Move(ctx, tx, o.ID, orders.StatusPaid, orders.ActorPayment, ""); err != nil {
 				return err
 			}
-			return sellerbot.NotifyOwnersMessage(ctx, s.app, tx, tenantID, channel.OutboundMessage{
-				Type: channel.TypeButtons,
-				Text: fmt.Sprintf("Order #%d is paid: %s from %s by mobile money. Reference %s.", dto.Number, amount, nameOf(dto), p.Reference),
-				Buttons: sellerbot.OrderButtons(tenantID, dto.ID.String(),
-					channel.Button{ID: orders.StatusPreparing, Title: "Preparing"}, channel.Button{ID: orders.StatusReady, Title: "Ready"}),
-			})
+			buttons := sellerbot.OrderButtons(tenantID, dto.ID.String(),
+				channel.Button{ID: orders.StatusPreparing, Title: "Preparing"}, channel.Button{ID: orders.StatusReady, Title: "Ready"})
+			payloads := make([]string, len(buttons))
+			for i, b := range buttons {
+				payloads[i] = b.ID
+			}
+			shopName := ""
+			if shop, err := shops.Current(tx); err == nil {
+				shopName = shop.DisplayName
+			}
+			return sellerbot.NotifyOwnersOr(ctx, s.app, tx, tenantID, channel.OutboundMessage{
+				Type:    channel.TypeButtons,
+				Text:    fmt.Sprintf("Order #%d is paid: %s from %s by mobile money. Reference %s.", dto.Number, amount, nameOf(dto), p.Reference),
+				Buttons: buttons,
+			}, templates.New(templates.OwnerOrderPaid, payloads, fmt.Sprint(dto.Number), shopName, amount, nameOf(dto)))
 		}
 
 		// Failed or expired.

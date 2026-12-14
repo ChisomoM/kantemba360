@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -13,6 +14,7 @@ import (
 	"github.com/ChisomoM/kantemba360/backend/modules/conversations"
 	"github.com/ChisomoM/kantemba360/backend/modules/sellerbot"
 	"github.com/ChisomoM/kantemba360/backend/modules/shops"
+	"github.com/ChisomoM/kantemba360/backend/modules/templates"
 	"github.com/ChisomoM/kantemba360/backend/pkg/channel"
 	"github.com/ChisomoM/kantemba360/backend/pkg/queue"
 
@@ -525,10 +527,27 @@ func (s *service) notifySeller(ctx context.Context, tx *gorm.DB, tenantID string
 	if o.Address != "" {
 		fmt.Fprintf(&b, " to %s", o.Address)
 	}
-	return sellerbot.NotifyOwnersMessage(ctx, s.app, tx, tenantID, channel.OutboundMessage{
-		Type: channel.TypeButtons, Text: truncate(b.String(), channel.MaxInteractiveTx),
-		Buttons: sellerbot.OrderButtons(tenantID, orderID.String()),
-	})
+	buttons := sellerbot.OrderButtons(tenantID, orderID.String())
+	shopName := ""
+	if shop, err := shops.Current(tx); err == nil {
+		shopName = shop.DisplayName
+	}
+	customer := o.CustomerName
+	if customer == "" {
+		customer = "+" + o.CustomerWaID
+	}
+	return sellerbot.NotifyOwnersOr(ctx, s.app, tx, tenantID, channel.OutboundMessage{
+		Type: channel.TypeButtons, Text: truncate(b.String(), channel.MaxInteractiveTx), Buttons: buttons,
+	}, templates.New(templates.OwnerNewOrder, buttonIDs(buttons), strconv.FormatInt(o.Number, 10), shopName, customer, o.Total))
+}
+
+// buttonIDs lists the ids of buttons, to use as a template's button payloads.
+func buttonIDs(bs []channel.Button) []string {
+	ids := make([]string, len(bs))
+	for i, b := range bs {
+		ids[i] = b.ID
+	}
+	return ids
 }
 
 func truncate(s string, n int) string {

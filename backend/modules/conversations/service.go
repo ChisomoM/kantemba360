@@ -12,6 +12,7 @@ import (
 	"github.com/ChisomoM/kantemba360/backend/global"
 	"github.com/ChisomoM/kantemba360/backend/modules/channels"
 	"github.com/ChisomoM/kantemba360/backend/modules/sellerbot"
+	"github.com/ChisomoM/kantemba360/backend/modules/templates"
 	"github.com/ChisomoM/kantemba360/backend/modules/webhooks"
 	"github.com/ChisomoM/kantemba360/backend/pkg/channel"
 	"github.com/ChisomoM/kantemba360/backend/pkg/queue"
@@ -108,6 +109,8 @@ func (s *service) ProcessEvent(ctx context.Context, platformDB *gorm.DB, eventID
 			outcome, reason, markRead, err = s.handleMessage(ctx, tx, ev)
 		case webhooks.KindStatus:
 			outcome, reason, err = s.handleStatus(tx, ev)
+		case webhooks.KindTemplate:
+			outcome, reason, err = handleTemplate(tx, ev)
 		default:
 			outcome, reason = webhooks.EventIgnored, "unknown kind "+ev.Kind
 		}
@@ -308,6 +311,22 @@ func (s *service) openConversation(scoped *gorm.DB, customerID, accountID uuid.U
 		return nil, err
 	}
 	return &stored, nil
+}
+
+// handleTemplate records Meta's review result for a template.
+func handleTemplate(tx *gorm.DB, ev webhooks.InboundEvent) (string, string, error) {
+	var u channel.TemplateUpdate
+	if err := json.Unmarshal([]byte(ev.Payload), &u); err != nil {
+		return webhooks.EventFailed, "bad payload: " + err.Error(), nil
+	}
+	changed, err := templates.ApplyUpdate(tx, u)
+	if err != nil {
+		return "", "", err
+	}
+	if !changed {
+		return webhooks.EventIgnored, "not a KaNtemba360 template", nil
+	}
+	return webhooks.EventProcessed, "", nil
 }
 
 func (s *service) handleStatus(tx *gorm.DB, ev webhooks.InboundEvent) (string, string, error) {

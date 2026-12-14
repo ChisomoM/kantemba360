@@ -24,9 +24,10 @@ import (
 // fakeGraph stands in for Meta's Graph API: it records every call and
 // answers like Meta does.
 type fakeGraph struct {
-	mu    sync.Mutex
-	calls []graphCall
-	n     int
+	mu        sync.Mutex
+	calls     []graphCall
+	n         int
+	templates int
 }
 
 type graphCall struct {
@@ -48,6 +49,11 @@ func (g *fakeGraph) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case r.Method == http.MethodGet && call.Auth == "Bearer bad-token":
 		w.WriteHeader(http.StatusUnauthorized)
 		_, _ = io.WriteString(w, `{"error":{"message":"Invalid OAuth access token","code":190}}`)
+	case strings.HasSuffix(r.URL.Path, "/message_templates") && r.Method == http.MethodGet:
+		_, _ = io.WriteString(w, `{"data":[]}`)
+	case strings.HasSuffix(r.URL.Path, "/message_templates"):
+		g.templates++
+		fmt.Fprintf(w, `{"id":"tmpl%d","status":"PENDING","category":"UTILITY"}`, g.templates)
 	case r.Method == http.MethodGet && r.URL.Path == "/download/media-photo":
 		w.Header().Set("Content-Type", "image/jpeg")
 		_, _ = w.Write(fakeJPEG)
@@ -73,6 +79,19 @@ func (g *fakeGraph) sends() []graphCall {
 	var out []graphCall
 	for _, c := range g.calls {
 		if c.Body != nil && c.Body["type"] != nil {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+// callsTo returns the calls made to one path.
+func (g *fakeGraph) callsTo(path string) []graphCall {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	var out []graphCall
+	for _, c := range g.calls {
+		if c.Path == path {
 			out = append(out, c)
 		}
 	}
@@ -258,6 +277,7 @@ func TestWhatsAppLoop(t *testing.T) {
 	if strings.Contains(string(env.Data), "shop-token") {
 		t.Fatal("access token returned by the API")
 	}
+	ownerWrote(t, base, "260971234567")
 	var stored string
 	base.DB.Raw("SELECT token_enc FROM channel_accounts").Scan(&stored)
 	if stored == "" || strings.Contains(stored, "shop-token") {

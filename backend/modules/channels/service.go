@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/ChisomoM/kantemba360/backend/global"
+	"github.com/ChisomoM/kantemba360/backend/modules/templates"
 	"github.com/ChisomoM/kantemba360/backend/pkg/channel"
 
 	"github.com/google/uuid"
@@ -57,6 +58,12 @@ type Service interface {
 	// Credentials loads and decrypts an account's credentials. db may be
 	// tenant scoped.
 	Credentials(db *gorm.DB, accountID string) (channel.Account, error)
+	// Templates lists the message templates of the shop's WhatsApp
+	// Business Account and their review status.
+	Templates(db *gorm.DB) ([]templates.Template, error)
+	// SyncTemplates asks for the shop's templates to be submitted again
+	// and their status refreshed.
+	SyncTemplates(ctx context.Context, db *gorm.DB) error
 }
 
 type service struct {
@@ -133,7 +140,17 @@ func (s *service) Connect(ctx context.Context, db *gorm.DB, req ConnectRequest) 
 		return nil, err
 	}
 	acct.TokenEnc = enc
-	if err := db.Create(&acct).Error; err != nil {
+	err = db.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Create(&acct).Error; err != nil {
+			return err
+		}
+		if acct.WabaID == "" {
+			return nil
+		}
+		// Submit the shop's message templates for Meta's review.
+		return templates.QueueShopSync(ctx, s.app, tx, acct.ID.String())
+	})
+	if err != nil {
 		if isUniqueViolation(err, "ux_channel_accounts_tenant") {
 			return nil, ErrAlreadyConnected
 		}
@@ -204,6 +221,37 @@ func (s *service) Credentials(db *gorm.DB, accountID string) (channel.Account, e
 		return channel.Account{}, ErrNotFound
 	}
 	return s.creds(acct)
+}
+
+// ErrNoWaba is returned when the shop's number has no WhatsApp Business
+// Account id, so it can't have templates.
+var ErrNoWaba = errors.New("connect a WhatsApp number with its WhatsApp Business Account id first")
+
+func (s *service) whatsApp(db *gorm.DB) (*Account, error) {
+	var acct Account
+	err := db.Where("provider = ? AND status = ?", channel.ProviderWhatsApp, StatusActive).First(&acct).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) || (err == nil && acct.WabaID == "") {
+		return nil, ErrNoWaba
+	}
+	return &acct, err
+}
+
+func (s *service) Templates(db *gorm.DB) ([]templates.Template, error) {
+	acct, err := s.whatsApp(db)
+	if err != nil {
+		return nil, err
+	}
+	return templates.List(db, acct.WabaID)
+}
+
+func (s *service) SyncTemplates(ctx context.Context, db *gorm.DB) error {
+	acct, err := s.whatsApp(db)
+	if err != nil {
+		return err
+	}
+	return db.Transaction(func(tx *gorm.DB) error {
+		return templates.QueueShopSync(ctx, s.app, tx, acct.ID.String())
+	})
 }
 
 func (s *service) creds(acct Account) (channel.Account, error) {

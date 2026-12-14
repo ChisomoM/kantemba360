@@ -70,6 +70,6 @@ func (h *handler) ReceiveWhatsApp(c echo.Context) error {
 		h.app.Logger.Errorw("whatsapp webhook not stored", "error", err)
 		return c.NoContent(http.StatusInternalServerError)
 	}
-	h.app.Logger.Debugw("whatsapp webhook", "messages", len(batch.Messages), "statuses", len(batch.Statuses), "new", stored)
+	h.app.Logger.Debugw("whatsapp webhook", "messages", len(batch.Messages), "statuses", len(batch.Statuses), "templates", len(batch.Templates), "new", stored)
 	return c.NoContent(http.StatusOK)
 }

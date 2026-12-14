@@ -55,6 +55,8 @@ version 8. When upgrading River, add a new migration rather than editing it.
 | GET | `/api/v1/channels` | The shop's connected numbers (no tokens) |
 | POST | `/api/v1/channels/whatsapp` | Connect a WhatsApp number (checked with Meta) |
 | DELETE | `/api/v1/channels/:id` | Disconnect it |
+| GET | `/api/v1/channels/templates` | The shop's message templates and their review status |
+| POST | `/api/v1/channels/templates/sync` | Ask Meta again for the templates' status |
 | GET | `/api/v1/conversations` | Customer chats, newest first |
 | GET | `/api/v1/conversations/:id` | One chat |
 | GET | `/api/v1/conversations/:id/messages` | Its messages, oldest first |
@@ -158,7 +160,38 @@ can tap an old message safely; `switch` changes the shop the words act on.
 What the desk is waiting for is kept per number in `seller_sessions`.
 
 WhatsApp only lets the admin number write freely to an owner within 24 hours
-of the owner's last message there; message templates for the rest are next.
+of the owner's last message there. After that the owner gets a message
+template instead (next section).
+
+## Message templates
+
+WhatsApp lets a business send free messages only within 24 hours of the
+person's last message. After that it may only send a template that Meta has
+approved. KaNtemba360's templates are defined in code
+(`modules/templates/catalog.go`):
+
+- **Each shop's account** (customers): order paid, preparing, ready for
+  pickup, on its way, complete and cancelled.
+- **The admin number's account** (owners): new order, order paid, a customer
+  waiting for a reply, a general notice that carries any other seller bot
+  message on one line, and a one-time sign-in code.
+
+Connecting a shop's number with its WhatsApp Business Account id queues a
+sync that submits the shop set for review. The worker syncs every account
+when it starts and every 6 hours, submitting what Meta doesn't have and
+refreshing review status. Meta's `message_template_status_update` webhooks
+(subscribe the app to that field next to `messages`) keep `message_templates`
+current in between. Set `WHATSAPP_ADMIN_WABA_ID` for the admin number's set.
+
+Senders fall back to a template only once it is approved: an order update to
+a customer whose window has closed goes as the matching template, and owner
+notices use the owner's window from `seller_sessions`. With no approved
+template the message is skipped and logged. The dashboard API lists a
+shop's templates and their status (`GET /api/v1/channels/templates`) and can
+ask for a fresh check (`POST /api/v1/channels/templates/sync`).
+
+Meta won't let an approved template's wording change, so new wording needs a
+new name.
 
 ## Payments
 

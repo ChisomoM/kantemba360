@@ -11,6 +11,7 @@ import (
 	"github.com/ChisomoM/kantemba360/backend/global"
 	"github.com/ChisomoM/kantemba360/backend/modules/conversations"
 	"github.com/ChisomoM/kantemba360/backend/modules/shops"
+	"github.com/ChisomoM/kantemba360/backend/modules/templates"
 	"github.com/ChisomoM/kantemba360/backend/pkg/channel"
 	"github.com/ChisomoM/kantemba360/backend/pkg/queue"
 	"github.com/ChisomoM/kantemba360/backend/pkg/response"
@@ -121,9 +122,32 @@ func CustomerUpdate(o *OrderDTO, shopName, note string) string {
 	return text
 }
 
+// CustomerTemplate is the template that tells the customer about the
+// order's status when the 24-hour window has closed, or nil when there is
+// none for the status.
+func CustomerTemplate(o *OrderDTO, shopName string) *channel.Template {
+	n := strconv.FormatInt(o.Number, 10)
+	switch o.Status {
+	case StatusPaid:
+		return templates.New(templates.OrderPaid, nil, n, o.Total, shopName)
+	case StatusPreparing:
+		return templates.New(templates.OrderPreparing, nil, shopName, n)
+	case StatusReady:
+		if o.Fulfilment == FulfilDelivery {
+			return templates.New(templates.OrderOutForDelivery, nil, n, shopName)
+		}
+		return templates.New(templates.OrderReadyPickup, nil, n, shopName)
+	case StatusCompleted:
+		return templates.New(templates.OrderCompleted, nil, n, shopName)
+	case StatusCancelled:
+		return templates.New(templates.OrderCancelled, nil, n, shopName)
+	}
+	return nil
+}
+
 // RegisterWorkers tells customers when their order moves on. Inside the
-// 24-hour window the update goes as text; outside it, it needs an approved
-// template (Phase 5) and is skipped.
+// 24-hour window the update goes as text; outside it, as an approved
+// template, or not at all when the shop has none approved yet.
 func RegisterWorkers(r *queue.Registry, app *global.App, platformDB *gorm.DB, svc Service, conv conversations.Service) {
 	queue.Handle(r, func(ctx context.Context, job StatusChangedJob) error {
 		scoped := db.ForTenant(platformDB, job.TenantID)
@@ -150,10 +174,17 @@ func RegisterWorkers(r *queue.Registry, app *global.App, platformDB *gorm.DB, sv
 			return nil
 		}
 		_, err = conv.Queue(ctx, scoped, *o.ConversationID, channel.OutboundMessage{Type: channel.TypeText, Text: truncate(text, channel.MaxTextLength)}, nil)
-		if errors.Is(err, conversations.ErrWindowClosed) {
-			app.Logger.Infow("order update not sent: 24-hour window closed", "order", o.ID, "status", o.Status)
+		if !errors.Is(err, conversations.ErrWindowClosed) {
+			return err
+		}
+		// More than 24 hours since the customer last wrote: only an
+		// approved template may go.
+		tmpl := CustomerTemplate(o, shop.DisplayName)
+		if tmpl == nil || !templates.Approved(scoped, templates.ShopWaba(scoped, job.TenantID), tmpl.Name) {
+			app.Logger.Infow("order update not sent: 24-hour window closed and no approved template", "order", o.ID, "status", o.Status)
 			return nil
 		}
+		_, err = conv.Queue(ctx, scoped, *o.ConversationID, channel.OutboundMessage{Type: channel.TypeTemplate, Template: tmpl}, nil)
 		return err
 	})
 }

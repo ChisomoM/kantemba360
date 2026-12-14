@@ -16,6 +16,7 @@ import (
 	"github.com/ChisomoM/kantemba360/backend/modules/catalog"
 	"github.com/ChisomoM/kantemba360/backend/modules/channels"
 	"github.com/ChisomoM/kantemba360/backend/modules/sellerbot"
+	"github.com/ChisomoM/kantemba360/backend/modules/templates"
 	"github.com/ChisomoM/kantemba360/backend/pkg/channel"
 	"github.com/ChisomoM/kantemba360/backend/pkg/llm"
 
@@ -513,6 +514,11 @@ func (d *Desk) CustomerWaiting(ctx context.Context, scoped *gorm.DB, w sellerbot
 		fmt.Fprintf(&b, "%s wrote to %s:\n\n\"%s\"", who, shop, clip(w.Text, 800))
 	}
 	id := func(a string) string { return sellerbot.ActionID(tenantID, a+":"+w.ConversationID) }
-	return sellerbot.NotifyOwnersMessage(ctx, d.app, scoped, tenantID, buttons(b.String(),
-		btn(id("sr"), "Reply"), btn(id("sb"), "Hand to the bot")))
+	customer := w.CustomerName
+	if customer == "" {
+		customer = "+" + w.CustomerWaID
+	}
+	return sellerbot.NotifyOwnersOr(ctx, d.app, scoped, tenantID, buttons(b.String(),
+		btn(id("sr"), "Reply"), btn(id("sb"), "Hand to the bot")),
+		templates.New(templates.OwnerCustomerWaiting, []string{id("sr"), id("sb")}, customer, shop))
 }

@@ -64,6 +64,10 @@ type Config struct {
 	// Optional: leave both empty to run without it.
 	WhatsAppAdminPhoneNumberID string
 	WhatsAppAdminAccessToken   string
+	// WhatsAppAdminWabaID is the WhatsApp Business Account of the admin
+	// number. Its message templates let the seller bot reach owners after
+	// 24 hours of silence.
+	WhatsAppAdminWabaID string
 
 	// Mobile money payments. The gateway isn't chosen yet, so only "mock"
 	// exists (see pkg/payments/mock.go for how it decides outcomes).
@@ -134,6 +138,7 @@ func Load() (*Config, error) {
 		WhatsAppAPIVersion:         getEnv("WHATSAPP_API_VERSION", "v24.0"),
 		WhatsAppAdminPhoneNumberID: getEnv("WHATSAPP_ADMIN_PHONE_NUMBER_ID", ""),
 		WhatsAppAdminAccessToken:   getEnv("WHATSAPP_ADMIN_ACCESS_TOKEN", ""),
+		WhatsAppAdminWabaID:        getEnv("WHATSAPP_ADMIN_WABA_ID", ""),
 		PaymentProvider:            getEnv("PAYMENT_PROVIDER", "mock"),
 		PaymentTimeout:             getEnvDuration("PAYMENT_TIMEOUT", 3*time.Minute),
 		PaymentPollEvery:           getEnvDuration("PAYMENT_POLL_EVERY", 10*time.Second),
