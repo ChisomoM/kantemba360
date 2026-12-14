@@ -14,6 +14,7 @@ import (
 	"github.com/ChisomoM/kantemba360/backend/modules/conversations"
 	"github.com/ChisomoM/kantemba360/backend/modules/orders"
 	paymentsmod "github.com/ChisomoM/kantemba360/backend/modules/payments"
+	"github.com/ChisomoM/kantemba360/backend/modules/phonelogin"
 	"github.com/ChisomoM/kantemba360/backend/modules/shops"
 	"github.com/ChisomoM/kantemba360/backend/modules/staff"
 	"github.com/ChisomoM/kantemba360/backend/modules/webhooks"
@@ -110,6 +111,7 @@ func NewRouter(app *global.App, database *gorm.DB, defaultTenantID string) *echo
 	// Sign-in for a shop, picked by the X-Tenant header (the shop's link).
 	publicAuth := e.Group("/api/v1/auth", limiter, middleware.PublicTenantMiddleware(tenantCfg))
 	auth.RegisterPublicRoutes(publicAuth, authHandler)
+	phonelogin.RegisterRoutes(publicAuth, phonelogin.NewHandler(phonelogin.NewService(app, authService)))
 
 	// Session routes find the shop from the token itself.
 	sessionAuth := e.Group("/api/v1/auth", limiter, middleware.PlatformDB(database))

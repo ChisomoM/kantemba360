@@ -46,6 +46,8 @@ version 8. When upgrading River, add a new migration rather than editing it.
 | POST | `/api/v1/auth/login` | Needs header `X-Tenant: <shop link>` |
 | POST | `/api/v1/auth/forgot-password` | Needs `X-Tenant`; always answers 200 |
 | POST | `/api/v1/auth/reset-password` | Single-use token from the email |
+| POST | `/api/v1/auth/whatsapp/code` | Needs `X-Tenant`; sends a 6-digit sign-in code to that team member's WhatsApp from the admin number; always answers 200 (503 if the admin number isn't set up) |
+| POST | `/api/v1/auth/whatsapp/login` | Needs `X-Tenant`; `{phone, code}` returns a session |
 | POST | `/api/v1/auth/refresh` | Rotates the refresh token |
 | POST | `/api/v1/auth/logout` | Revokes the refresh token |
 | GET | `/api/v1/auth/me` | Signed-in user |
@@ -165,6 +167,20 @@ What the desk is waiting for is kept per number in `seller_sessions`.
 WhatsApp only lets the admin number write freely to an owner within 24 hours
 of the owner's last message there. After that the owner gets a message
 template instead (next section).
+
+## Signing in with a WhatsApp code
+
+Anyone on a shop's team with a phone number on their profile can sign in
+with a code instead of a password. The code is 6 digits, works for 10
+minutes and once, and only its HMAC is stored (`login_codes`). A person can
+ask for one code a minute and five an hour; a new code cancels the old one,
+and five wrong tries cancel a code.
+
+The code goes from the admin number as plain text when the person wrote to
+the admin number in the last 24 hours. Otherwise it goes as the
+`kt_login_code` authentication template once Meta approves it. Until then,
+someone outside the window gets no code, so the dashboard keeps email and
+password sign-in as well.
 
 ## Message templates
 

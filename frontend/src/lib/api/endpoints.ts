@@ -26,6 +26,10 @@ import type {
 export const authApi = {
   login: (shopSlug: string, email: string, password: string) =>
     api<Session>("auth/login", { method: "POST", tenant: shopSlug, auth: false, body: { email, password } }),
+  requestWhatsAppCode: (shopSlug: string, phone: string) =>
+    api<null>("auth/whatsapp/code", { method: "POST", tenant: shopSlug, auth: false, body: { phone } }),
+  loginWithWhatsAppCode: (shopSlug: string, phone: string, code: string) =>
+    api<Session>("auth/whatsapp/login", { method: "POST", tenant: shopSlug, auth: false, body: { phone, code } }),
   logout: (refreshToken: string) =>
     api<null>("auth/logout", { method: "POST", auth: false, body: { refresh_token: refreshToken } }),
   forgotPassword: (shopSlug: string, email: string) =>

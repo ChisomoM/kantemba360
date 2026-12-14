@@ -30,6 +30,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setStoredSession({ session, shopSlug: slug });
   }, []);
 
+  const loginWithCode = useCallback(async (shopSlug: string, phone: string, code: string) => {
+    const slug = shopSlug.trim().toLowerCase();
+    const session = await authApi.loginWithWhatsAppCode(slug, phone.trim(), code.trim());
+    setStoredSession({ session, shopSlug: slug });
+  }, []);
+
   const signup = useCallback(async (input: SignupInput) => {
     const result = await shopsApi.signup(input);
     setStoredSession({ session: result.session, shopSlug: result.shop.slug });
@@ -50,10 +56,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       isAuthenticated: stored !== null,
       isLoading,
       login,
+      loginWithCode,
       signup,
       logout,
     }),
-    [stored, isLoading, login, signup, logout],
+    [stored, isLoading, login, loginWithCode, signup, logout],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

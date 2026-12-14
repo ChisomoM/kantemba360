@@ -8,6 +8,7 @@ export interface AuthContextValue {
   isAuthenticated: boolean;
   isLoading: boolean;
   login: (shopSlug: string, email: string, password: string) => Promise<void>;
+  loginWithCode: (shopSlug: string, phone: string, code: string) => Promise<void>;
   signup: (input: SignupInput) => Promise<void>;
   logout: () => Promise<void>;
 }
