@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/ChisomoM/kantemba360/backend/db/migrations"
@@ -74,8 +75,14 @@ var corePermissions = []string{
 // Role slugs seeded for every shop.
 const (
 	RoleOwner = "owner" // the person who signed the shop up; every permission
-	RoleStaff = "staff" // shop staff; view permissions only until Phase 1 adds more
+	RoleStaff = "staff" // shop staff: every view permission plus StaffActions
 )
+
+// StaffActions are the day-to-day permissions staff get on top of viewing:
+// moving orders on and answering customers. Products, settings, WhatsApp
+// and the team stay with owners. Migration 00009 grants them to shops made
+// before this list existed.
+var StaffActions = []string{"orders.manage", "conversations.reply"}
 
 // SeedDefaultRoles creates the "owner" and "staff" roles and their permissions
 // for a tenant if they don't exist. Permission codes use "resource.action".
@@ -83,7 +90,7 @@ const (
 func SeedDefaultRoles(db *gorm.DB, tenantID string, logger *zap.SugaredLogger, modulePermissions ...string) error {
 	tenantDB := ForTenant(db, tenantID)
 
-	var all, viewOnly []models.Permission
+	var all, staffPerms []models.Permission
 	seen := map[string]bool{}
 	for _, code := range append(append([]string{}, corePermissions...), modulePermissions...) {
 		if seen[code] {
@@ -105,8 +112,8 @@ func SeedDefaultRoles(db *gorm.DB, tenantID string, logger *zap.SugaredLogger, m
 		}
 
 		all = append(all, perm)
-		if action == "view" {
-			viewOnly = append(viewOnly, perm)
+		if action == "view" || slices.Contains(StaffActions, code) {
+			staffPerms = append(staffPerms, perm)
 		}
 	}
 
@@ -115,7 +122,7 @@ func SeedDefaultRoles(db *gorm.DB, tenantID string, logger *zap.SugaredLogger, m
 		permissions []models.Permission
 	}{
 		{RoleOwner, "Owner", all},
-		{RoleStaff, "Staff", viewOnly},
+		{RoleStaff, "Staff", staffPerms},
 	}
 
 	for _, r := range roles {

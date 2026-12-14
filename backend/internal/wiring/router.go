@@ -15,6 +15,7 @@ import (
 	"github.com/ChisomoM/kantemba360/backend/modules/orders"
 	paymentsmod "github.com/ChisomoM/kantemba360/backend/modules/payments"
 	"github.com/ChisomoM/kantemba360/backend/modules/shops"
+	"github.com/ChisomoM/kantemba360/backend/modules/staff"
 	"github.com/ChisomoM/kantemba360/backend/modules/webhooks"
 	"github.com/ChisomoM/kantemba360/backend/pkg/storage"
 	"github.com/ChisomoM/kantemba360/backend/routes"
@@ -142,6 +143,7 @@ func NewRouter(app *global.App, database *gorm.DB, defaultTenantID string) *echo
 	catalog.RegisterRoutes(api, catalog.NewHandler(svc.Catalog), require)
 	orders.RegisterRoutes(api, orders.NewHandler(svc.Orders), require)
 	paymentsmod.RegisterRoutes(api, paymentsHandler, require)
+	staff.RegisterRoutes(api, staff.NewHandler(staff.NewService(app)), require)
 
 	return e
 }

@@ -37,6 +37,7 @@ export interface Shop {
   tpin: string;
   branch_code: string;
   status: "active" | "suspended" | "closed";
+  accepting_orders: boolean;
   created_at: string;
   updated_at: string;
 }
@@ -59,7 +60,17 @@ export interface SignupResult {
 }
 
 export type ShopUpdate = Partial<
-  Pick<Shop, "display_name" | "contact_phone" | "description" | "hours" | "delivery_options" | "tpin" | "branch_code">
+  Pick<
+    Shop,
+    | "display_name"
+    | "contact_phone"
+    | "description"
+    | "hours"
+    | "delivery_options"
+    | "tpin"
+    | "branch_code"
+    | "accepting_orders"
+  >
 >;
 
 export interface DeliveryOptions {
@@ -195,4 +206,90 @@ export interface PaymentRequest {
   created_at: string;
   expires_at: string;
   completed_at: string | null;
+}
+
+// WhatsApp (backend/modules/channels, conversations, templates).
+
+export interface ChannelAccount {
+  id: string;
+  provider: string;
+  phone_number_id: string;
+  waba_id: string;
+  display_number: string;
+  verified_name: string;
+  status: string;
+  created_at: string;
+}
+
+export interface ConnectWhatsAppInput {
+  phone_number_id: string;
+  waba_id: string;
+  access_token: string;
+}
+
+export type TemplateStatus = "PENDING" | "APPROVED" | "REJECTED" | "PAUSED" | "DISABLED" | "NOT_SUBMITTED" | string;
+
+export interface MessageTemplate {
+  name: string;
+  language: string;
+  category: string;
+  status: TemplateStatus;
+  reason: string;
+  error: string;
+  updated_at: string;
+}
+
+export interface Conversation {
+  id: string;
+  mode: "bot" | "human";
+  customer_id: string;
+  customer_name: string;
+  customer_wa_id: string;
+  window_open: boolean;
+  window_expires_at: string | null;
+  last_message_at: string | null;
+  last_message: string;
+  last_direction: "inbound" | "outbound" | "";
+}
+
+export interface ChatMessage {
+  id: string;
+  direction: "inbound" | "outbound";
+  type: string;
+  body: string;
+  status: string;
+  error?: string;
+  sent_by_user_id?: string;
+  sent_at: string;
+}
+
+// Team (backend/modules/staff).
+
+export type Role = "owner" | "staff";
+
+export interface Member {
+  id: string;
+  first_name: string;
+  last_name: string;
+  email: string;
+  phone: string;
+  role: Role;
+  is_active: boolean;
+  invited: boolean;
+  is_you: boolean;
+  created_at: string;
+}
+
+export interface MemberInput {
+  first_name?: string;
+  last_name?: string;
+  email?: string;
+  phone?: string;
+  role?: Role;
+  is_active?: boolean;
+}
+
+export interface AddedMember {
+  member: Member;
+  invite_link: string;
 }

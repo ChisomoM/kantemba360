@@ -57,6 +57,9 @@ version 8. When upgrading River, add a new migration rather than editing it.
 | DELETE | `/api/v1/channels/:id` | Disconnect it |
 | GET | `/api/v1/channels/templates` | The shop's message templates and their review status |
 | POST | `/api/v1/channels/templates/sync` | Ask Meta again for the templates' status |
+| GET, POST | `/api/v1/staff` | The shop's team; add someone (returns their set-password link) |
+| PUT, DELETE | `/api/v1/staff/:id` | Change role, details or sign-in; remove. The shop keeps one active owner |
+| POST | `/api/v1/staff/:id/invite` | A new set-password link |
 | GET | `/api/v1/conversations` | Customer chats, newest first |
 | GET | `/api/v1/conversations/:id` | One chat |
 | GET | `/api/v1/conversations/:id/messages` | Its messages, oldest first |

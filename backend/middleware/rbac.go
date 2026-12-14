@@ -38,6 +38,14 @@ func RBACMiddleware(db *gorm.DB, logger *zap.SugaredLogger, requiredCodes ...str
 				logger.Warnf("Failed to load user: %v", err)
 				return c.JSON(http.StatusForbidden, map[string]string{"error": "Access denied"})
 			}
+			// The account, not the token, decides: a removed or re-roled
+			// member loses access at once, not when the token runs out.
+			if !user.IsActive {
+				return c.JSON(http.StatusForbidden, map[string]string{"error": "Access denied"})
+			}
+			if user.RoleSlug != "" {
+				roleSlug = user.RoleSlug
+			}
 
 			// Load role with permissions
 			var role models.Role

@@ -1,14 +1,17 @@
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
-import { LayoutDashboard, LogOut, MessageCircle, Package, ShoppingBag } from "lucide-react";
+import { Inbox, LayoutDashboard, LogOut, MessageCircle, Package, Settings, ShoppingBag, Users } from "lucide-react";
 import { Logo } from "@/components/brand/Logo";
 import { useAuth } from "@/lib/context/useAuth";
 import { cn } from "@/lib/utils";
 
 const nav = [
-  { to: "/dashboard", label: "Overview", icon: LayoutDashboard, ready: true },
-  { to: "/dashboard/orders", label: "Orders", icon: ShoppingBag, ready: true },
-  { to: "/dashboard/products", label: "Products", icon: Package, ready: true },
-  { to: "/dashboard/whatsapp", label: "WhatsApp", icon: MessageCircle, ready: false },
+  { to: "/dashboard", label: "Overview", icon: LayoutDashboard, ownerOnly: false },
+  { to: "/dashboard/orders", label: "Orders", icon: ShoppingBag, ownerOnly: false },
+  { to: "/dashboard/inbox", label: "Inbox", icon: Inbox, ownerOnly: false },
+  { to: "/dashboard/products", label: "Products", icon: Package, ownerOnly: false },
+  { to: "/dashboard/whatsapp", label: "WhatsApp", icon: MessageCircle, ownerOnly: false },
+  { to: "/dashboard/team", label: "Team", icon: Users, ownerOnly: false },
+  { to: "/dashboard/settings", label: "Settings", icon: Settings, ownerOnly: true },
 ];
 
 export default function DashboardLayout() {
@@ -26,15 +29,16 @@ export default function DashboardLayout() {
       <aside className="flex flex-col bg-sidebar p-4 text-sidebar-foreground md:min-h-screen">
         <Logo tone="light" className="px-2 py-3 text-xl" />
         <nav className="mt-4 flex gap-1 overflow-x-auto md:flex-col">
-          {nav.map(({ to, label, icon: Icon, ready }) =>
-            ready ? (
+          {nav
+            .filter((n) => !n.ownerOnly || user?.role_slug === "owner")
+            .map(({ to, label, icon: Icon }) => (
               <NavLink
                 key={to}
                 to={to}
                 end
                 className={({ isActive }) =>
                   cn(
-                    "flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors",
+                    "flex items-center gap-3 whitespace-nowrap rounded-md px-3 py-2 text-sm font-medium transition-colors",
                     isActive ? "bg-sidebar-primary text-sidebar-primary-foreground" : "hover:bg-sidebar-accent",
                   )
                 }
@@ -42,17 +46,7 @@ export default function DashboardLayout() {
                 <Icon className="h-4 w-4" />
                 {label}
               </NavLink>
-            ) : (
-              <span
-                key={to}
-                className="flex cursor-default items-center gap-3 rounded-md px-3 py-2 text-sm text-sidebar-foreground/50"
-                title="Coming in the next phase"
-              >
-                <Icon className="h-4 w-4" />
-                {label}
-              </span>
-            ),
-          )}
+            ))}
         </nav>
         <div className="mt-auto hidden items-center gap-3 border-t border-sidebar-border px-2 pt-4 md:flex">
           <span className="flex h-9 w-9 items-center justify-center rounded-full bg-lime font-display font-bold text-pine">

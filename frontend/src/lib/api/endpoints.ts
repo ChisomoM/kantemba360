@@ -1,6 +1,14 @@
 import { api } from "./client";
 import type {
+  AddedMember,
   Category,
+  ChannelAccount,
+  ChatMessage,
+  ConnectWhatsAppInput,
+  Conversation,
+  Member,
+  MemberInput,
+  MessageTemplate,
   Order,
   OrderStatus,
   Page,
@@ -68,4 +76,29 @@ export const ordersApi = {
   /** Sends the customer a mobile money prompt. An empty number reuses the last one, else their WhatsApp number. */
   requestPayment: (id: string, msisdn = "") =>
     api<PaymentRequest>(`orders/${id}/payments`, { method: "POST", body: { msisdn } }),
+};
+
+export const whatsappApi = {
+  accounts: () => api<ChannelAccount[]>("channels"),
+  connect: (input: ConnectWhatsAppInput) => api<ChannelAccount>("channels/whatsapp", { method: "POST", body: input }),
+  disconnect: (id: string) => api<null>(`channels/${id}`, { method: "DELETE" }),
+  templates: () => api<MessageTemplate[]>("channels/templates"),
+  syncTemplates: () => api<null>("channels/templates/sync", { method: "POST" }),
+};
+
+export const inboxApi = {
+  list: () => api<Conversation[]>("conversations?limit=100"),
+  get: (id: string) => api<Conversation>(`conversations/${id}`),
+  messages: (id: string) => api<ChatMessage[]>(`conversations/${id}/messages?limit=200`),
+  reply: (id: string, text: string) => api<ChatMessage>(`conversations/${id}/messages`, { method: "POST", body: { text } }),
+  setMode: (id: string, mode: "bot" | "human") =>
+    api<Conversation>(`conversations/${id}/mode`, { method: "PUT", body: { mode } }),
+};
+
+export const teamApi = {
+  list: () => api<Member[]>("staff"),
+  add: (input: MemberInput) => api<AddedMember>("staff", { method: "POST", body: input }),
+  update: (id: string, input: MemberInput) => api<Member>(`staff/${id}`, { method: "PUT", body: input }),
+  remove: (id: string) => api<null>(`staff/${id}`, { method: "DELETE" }),
+  reinvite: (id: string) => api<{ invite_link: string }>(`staff/${id}/invite`, { method: "POST" }),
 };

@@ -173,21 +173,10 @@ func (s *service) RequestPasswordReset(db *gorm.DB, email string) error {
 		return err
 	}
 
-	raw, hash, err := tokens.Generate()
+	link, err := passwordLink(s.app, db, &user, s.app.Config.ResetTokenTTL)
 	if err != nil {
 		return err
 	}
-	row := models.PasswordResetToken{
-		TenantID:  user.TenantID,
-		UserID:    user.ID,
-		TokenHash: hash,
-		ExpiresAt: time.Now().Add(s.app.Config.ResetTokenTTL),
-	}
-	if err := db.Session(&gorm.Session{NewDB: true}).Create(&row).Error; err != nil {
-		return err
-	}
-
-	link := fmt.Sprintf("%s/reset-password?token=%s", s.app.Config.DashboardURL, raw)
 	switch {
 	case s.app.Email != nil:
 		body := fmt.Sprintf("Someone asked to reset your KaNtemba360 password. "+
@@ -299,4 +288,45 @@ func (s *service) Me(db *gorm.DB, userID string) (*UserDTO, error) {
 	}
 	dto := toUserDTO(&user)
 	return &dto, nil
+}
+
+// InviteTTL is how long a new team member's set-password link works.
+const InviteTTL = 72 * time.Hour
+
+// passwordLink stores a single-use token for user and returns the dashboard
+// link that spends it.
+func passwordLink(app *global.App, db *gorm.DB, user *models.User, ttl time.Duration) (string, error) {
+	raw, hash, err := tokens.Generate()
+	if err != nil {
+		return "", err
+	}
+	row := models.PasswordResetToken{
+		TenantID:  user.TenantID,
+		UserID:    user.ID,
+		TokenHash: hash,
+		ExpiresAt: time.Now().Add(ttl),
+	}
+	if err := db.Session(&gorm.Session{NewDB: true}).Create(&row).Error; err != nil {
+		return "", err
+	}
+	return fmt.Sprintf("%s/reset-password?token=%s", app.Config.DashboardURL, raw), nil
+}
+
+// Invite creates a set-password link for a new team member, emails it when
+// an email sender is set up, and returns it so whoever added them can pass
+// it on (for example over WhatsApp).
+func Invite(app *global.App, db *gorm.DB, user *models.User, shopName, inviter string) (string, error) {
+	link, err := passwordLink(app, db, user, InviteTTL)
+	if err != nil {
+		return "", err
+	}
+	if app.Email != nil {
+		body := fmt.Sprintf("%s added you to %s on KaNtemba360. "+
+			"Open this link within %s to choose your password and sign in:\n\n%s",
+			inviter, shopName, InviteTTL, link)
+		if err := app.Email.Send(user.Email, "You've been added to "+shopName+" on KaNtemba360", body); err != nil {
+			app.Logger.Warnw("Invite email failed", "user_id", user.ID, "error", err)
+		}
+	}
+	return link, nil
 }

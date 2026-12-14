@@ -18,7 +18,8 @@ pnpm dev                     # http://localhost:5173
 ## Layout
 
 ```
-src/pages/         Login, Signup, ForgotPassword, ResetPassword, Dashboard
+src/pages/         Login, Signup, ForgotPassword, ResetPassword, Dashboard,
+                   Orders, Inbox, Products, WhatsApp, Team, Settings
 src/layouts/       DashboardLayout (sidebar on desktop, top bar on phones)
 src/components/brand/  Logo, AuthShell, Field
 src/components/ui/     shadcn/ui components, themed by src/index.css
@@ -33,3 +34,14 @@ email and password. The API returns a short access token and a refresh token.
 `src/lib/api/client.ts` keeps them, adds the access token to requests, and on
 a 401 refreshes once (one refresh at a time, since the API rotates the refresh
 token) before retrying.
+
+## Roles
+
+Owners see everything. Staff can move orders on and answer chats in the
+Inbox; they see Products, WhatsApp and Team but can't change them, and
+Settings is hidden. The API enforces this; the dashboard only hides what
+would be refused.
+
+A new team member gets a link to choose a password (the reset-password page,
+valid 3 days). The dashboard shows it to the owner so it can be sent over
+WhatsApp, since email may not be set up.

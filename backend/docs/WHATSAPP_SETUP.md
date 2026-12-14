@@ -37,15 +37,17 @@ webhook whose `X-Hub-Signature-256` doesn't match the app secret gets 401.
    `https://<your-host>/webhooks/whatsapp` and the verify token to your
    `WHATSAPP_VERIFY_TOKEN`, then Verify and save. Meta calls the URL once
    with the token; the API answers with Meta's challenge.
-6. Under webhook fields, subscribe to **messages**. That one field carries
-   both incoming messages and delivery receipts.
+6. Under webhook fields, subscribe to **messages** (incoming messages and
+   delivery receipts) and **message_template_status_update** (Meta's review
+   results for message templates).
 
 ## Connect the number
 
 A Meta test number can be used one way at a time.
 
-**As a shop's number** (customers chat with the shop). Sign in as the shop
-owner and call:
+**As a shop's number** (customers chat with the shop). Sign in to the
+dashboard as the shop owner, open WhatsApp and fill in the three values. Or
+call the API:
 
 ```bash
 curl -X POST https://<your-host>/api/v1/channels/whatsapp \
@@ -61,7 +63,9 @@ disconnects it. If the token changes, disconnect and connect again.
 **As the KaNtemba360 admin number** (shop owners message it, and it
 recognises them by their WhatsApp number). Set
 `WHATSAPP_ADMIN_PHONE_NUMBER_ID` and `WHATSAPP_ADMIN_ACCESS_TOKEN` and
-restart the API and worker. No shop can connect this number.
+restart the API and worker. No shop can connect this number. Set
+`WHATSAPP_ADMIN_WABA_ID` too, so its message templates (owner notices after
+24 hours) go to Meta for review.
 
 ## Try it
 
@@ -77,7 +81,8 @@ A reply from the dashboard (`POST /api/v1/conversations/<id>/messages`)
 switches the conversation to a person and the bot stops answering it;
 `PUT /api/v1/conversations/<id>/mode` with `{"mode":"bot"}` hands it back.
 Meta only allows free text within 24 hours of the customer's last message;
-after that the API answers 409 (template messages come in a later phase).
+after that the API answers 409, and order updates go out as approved
+message templates instead (see "Message templates" in the README).
 
 ## Without Meta
 

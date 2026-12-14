@@ -33,7 +33,7 @@ export default function ResetPassword() {
   }
 
   return (
-    <AuthShell title="Choose a new password">
+    <AuthShell title="Choose your password">
       {!token ? (
         <FormError message="This reset link is incomplete. Ask for a new one." />
       ) : done ? (
