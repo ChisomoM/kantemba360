@@ -13,6 +13,7 @@ import (
 	"github.com/ChisomoM/kantemba360/backend/modules/controlhub"
 	"github.com/ChisomoM/kantemba360/backend/modules/conversations"
 	"github.com/ChisomoM/kantemba360/backend/modules/orders"
+	paymentsmod "github.com/ChisomoM/kantemba360/backend/modules/payments"
 	"github.com/ChisomoM/kantemba360/backend/modules/shops"
 	"github.com/ChisomoM/kantemba360/backend/modules/webhooks"
 	"github.com/ChisomoM/kantemba360/backend/pkg/storage"
@@ -119,7 +120,11 @@ func NewRouter(app *global.App, database *gorm.DB, defaultTenantID string) *echo
 
 	// Meta's webhooks: public, signed by Meta, no tenant until the worker
 	// finds the shop from the number.
-	webhooks.RegisterRoutes(e.Group("/webhooks", middleware.PlatformDB(database)), webhooksHandler)
+	hooks := e.Group("/webhooks", middleware.PlatformDB(database))
+	webhooks.RegisterRoutes(hooks, webhooksHandler)
+	// Payment gateway callbacks: public, signed by the gateway.
+	paymentsHandler := paymentsmod.NewHandler(svc.Payments)
+	paymentsmod.RegisterWebhooks(hooks, paymentsHandler)
 
 	// ControlHub (platform admins), separate from shop sign-in.
 	routes.SetupControlHubRoutes(e, controlhubHandler, cfg, database)
@@ -136,6 +141,7 @@ func NewRouter(app *global.App, database *gorm.DB, defaultTenantID string) *echo
 	conversations.RegisterRoutes(api, conversationsHandler, require)
 	catalog.RegisterRoutes(api, catalog.NewHandler(svc.Catalog), require)
 	orders.RegisterRoutes(api, orders.NewHandler(svc.Orders), require)
+	paymentsmod.RegisterRoutes(api, paymentsHandler, require)
 
 	return e
 }

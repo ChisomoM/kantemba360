@@ -8,7 +8,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { FormError } from "@/components/brand/Field";
 import { ordersApi } from "@/lib/api/endpoints";
-import type { Order, OrderStatus } from "@/lib/api/types";
+import type { Order, OrderStatus, PaymentRequest } from "@/lib/api/types";
 import { kwacha } from "@/lib/money";
 import { cn } from "@/lib/utils";
 
@@ -287,6 +287,8 @@ function OrderSheet({ id, onClose, onChanged }: { id: string; onClose: () => voi
                 </div>
               )}
 
+              <Payments order={order} onChanged={onChanged} />
+
               {order.events && order.events.length > 0 && (
                 <div>
                   <p className="text-xs uppercase tracking-wide text-muted-foreground">History</p>
@@ -311,5 +313,97 @@ function OrderSheet({ id, onClose, onChanged }: { id: string; onClose: () => voi
         )}
       </SheetContent>
     </Sheet>
+  );
+}
+
+const paymentLabel: Record<PaymentRequest["status"], string> = {
+  pending: "Waiting on the customer",
+  succeeded: "Paid",
+  failed: "Failed",
+  expired: "Not answered",
+};
+
+function phone(msisdn: string) {
+  return msisdn.length === 12 && msisdn.startsWith("260")
+    ? `+260 ${msisdn.slice(3, 5)} ${msisdn.slice(5, 8)} ${msisdn.slice(8)}`
+    : `+${msisdn}`;
+}
+
+/** Mobile money prompts for an order, and a way to send another. */
+function Payments({ order, onChanged }: { order: Order; onChanged: () => void }) {
+  const [list, setList] = useState<PaymentRequest[]>([]);
+  const [number, setNumber] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(() => {
+    ordersApi
+      .payments(order.id)
+      .then(setList)
+      .catch(() => setList([]));
+  }, [order.id]);
+
+  useEffect(load, [load, order.status]);
+
+  // While a prompt waits on the customer's phone, look again every few seconds.
+  const waiting = list.some((p) => p.status === "pending");
+  useEffect(() => {
+    if (!waiting) return;
+    const t = window.setInterval(load, 4000);
+    return () => window.clearInterval(t);
+  }, [waiting, load]);
+
+  async function send() {
+    setBusy(true);
+    setError(null);
+    try {
+      const p = await ordersApi.requestPayment(order.id, number.trim());
+      toast.success(`Payment request sent to ${phone(p.msisdn)}`);
+      setNumber("");
+      load();
+      onChanged();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not send the payment request");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const payable = order.status === "awaiting_payment" || order.status === "payment_failed";
+  if (list.length === 0 && !payable) return null;
+
+  return (
+    <div className="space-y-2">
+      <p className="text-xs uppercase tracking-wide text-muted-foreground">Mobile money</p>
+      {list.length > 0 && (
+        <ol className="space-y-1.5">
+          {list.map((p) => (
+            <li key={p.id} className="flex justify-between gap-4">
+              <span>
+                {paymentLabel[p.status]} · {phone(p.msisdn)}
+                {p.failure_reason && <span className="block text-xs text-muted-foreground">{p.failure_reason}</span>}
+              </span>
+              <span className="whitespace-nowrap text-muted-foreground">{dayjs(p.created_at).format("D MMM, HH:mm")}</span>
+            </li>
+          ))}
+        </ol>
+      )}
+      {payable && !waiting && (
+        <div className="flex gap-2">
+          <input
+            aria-label="Mobile money number"
+            className="h-10 min-w-0 flex-1 rounded-md border border-input bg-background px-3"
+            placeholder="Number (optional), e.g. 0971234567"
+            value={number}
+            inputMode="tel"
+            onChange={(e) => setNumber(e.target.value)}
+          />
+          <Button variant="outline" disabled={busy} onClick={send}>
+            Send request
+          </Button>
+        </div>
+      )}
+      <FormError message={error} />
+    </div>
   );
 }

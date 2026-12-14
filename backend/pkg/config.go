@@ -65,6 +65,14 @@ type Config struct {
 	WhatsAppAdminPhoneNumberID string
 	WhatsAppAdminAccessToken   string
 
+	// Mobile money payments. The gateway isn't chosen yet, so only "mock"
+	// exists (see pkg/payments/mock.go for how it decides outcomes).
+	PaymentProvider         string        // PAYMENT_PROVIDER, default mock
+	PaymentTimeout          time.Duration // PAYMENT_TIMEOUT: how long a prompt waits for the customer, default 3m
+	PaymentPollEvery        time.Duration // PAYMENT_POLL_EVERY: how often we ask the gateway, default 10s
+	MockPaymentSecret       string        // MOCK_PAYMENT_SECRET signs mock callbacks
+	MockPaymentApproveAfter time.Duration // MOCK_PAYMENT_APPROVE_AFTER, default 5s
+
 	// Email (optional, provide interface implementation or leave empty)
 	SMTPHost      string
 	SMTPPort      string
@@ -122,6 +130,11 @@ func Load() (*Config, error) {
 		WhatsAppAPIVersion:         getEnv("WHATSAPP_API_VERSION", "v24.0"),
 		WhatsAppAdminPhoneNumberID: getEnv("WHATSAPP_ADMIN_PHONE_NUMBER_ID", ""),
 		WhatsAppAdminAccessToken:   getEnv("WHATSAPP_ADMIN_ACCESS_TOKEN", ""),
+		PaymentProvider:            getEnv("PAYMENT_PROVIDER", "mock"),
+		PaymentTimeout:             getEnvDuration("PAYMENT_TIMEOUT", 3*time.Minute),
+		PaymentPollEvery:           getEnvDuration("PAYMENT_POLL_EVERY", 10*time.Second),
+		MockPaymentSecret:          getEnv("MOCK_PAYMENT_SECRET", ""),
+		MockPaymentApproveAfter:    getEnvDuration("MOCK_PAYMENT_APPROVE_AFTER", 5*time.Second),
 		SMTPPort:                   getEnv("SMTP_PORT", ""),
 		SMTPUsername:               getEnv("SMTP_USERNAME", ""),
 		SMTPPassword:               getEnv("SMTP_PASSWORD", ""),

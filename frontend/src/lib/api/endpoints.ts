@@ -4,6 +4,7 @@ import type {
   Order,
   OrderStatus,
   Page,
+  PaymentRequest,
   Product,
   ProductInput,
   Session,
@@ -63,4 +64,8 @@ export const ordersApi = {
   get: (id: string) => api<Order>(`orders/${id}`),
   move: (id: string, status: OrderStatus, note = "") =>
     api<Order>(`orders/${id}/status`, { method: "PUT", body: { status, note } }),
+  payments: (id: string) => api<PaymentRequest[]>(`orders/${id}/payments`),
+  /** Sends the customer a mobile money prompt. An empty number reuses the last one, else their WhatsApp number. */
+  requestPayment: (id: string, msisdn = "") =>
+    api<PaymentRequest>(`orders/${id}/payments`, { method: "POST", body: { msisdn } }),
 };

@@ -180,3 +180,19 @@ export interface Order {
   events?: OrderEvent[];
   next_statuses: OrderStatus[];
 }
+
+export type PaymentStatus = "pending" | "succeeded" | "failed" | "expired";
+
+export interface PaymentRequest {
+  id: string;
+  order_id: string;
+  provider: string;
+  reference: string;
+  msisdn: string;
+  amount_ngwee: number;
+  status: PaymentStatus;
+  failure_reason: string;
+  created_at: string;
+  expires_at: string;
+  completed_at: string | null;
+}

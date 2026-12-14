@@ -15,6 +15,7 @@ import (
 	"github.com/ChisomoM/kantemba360/backend/modules/catalog"
 	"github.com/ChisomoM/kantemba360/backend/modules/conversations"
 	"github.com/ChisomoM/kantemba360/backend/modules/orders"
+	"github.com/ChisomoM/kantemba360/backend/modules/payments"
 	"github.com/ChisomoM/kantemba360/backend/modules/shops"
 	"github.com/ChisomoM/kantemba360/backend/pkg/channel"
 
@@ -22,26 +23,24 @@ import (
 	"gorm.io/gorm"
 )
 
-// Placed is called after an order is placed from the flow, in the same
-// transaction. It returns extra messages, such as a payment prompt
-// (Phase 3). It may be nil.
-type Placed func(ctx context.Context, tx *gorm.DB, turn conversations.Turn, order *orders.OrderDTO) ([]channel.OutboundMessage, error)
-
 // Flow answers customers with menus and buttons.
 type Flow struct {
 	catalog  catalog.Service
 	orders   orders.Service
-	onPlaced Placed
+	payments payments.Service
 }
 
-// New creates the ordering flow.
-func New(cat catalog.Service, ord orders.Service, onPlaced Placed) *Flow {
-	return &Flow{catalog: cat, orders: ord, onPlaced: onPlaced}
+// New creates the ordering flow. pay may be nil, and then orders are
+// placed without asking for payment.
+func New(cat catalog.Service, ord orders.Service, pay payments.Service) *Flow {
+	return &Flow{catalog: cat, orders: ord, payments: pay}
 }
 
 // state is what the flow remembers between messages (conversations.state).
 type state struct {
-	Await string `json:"await,omitempty"` // "address" while waiting for a typed address
+	// Await is "address" while waiting for a typed address, and
+	// "momo:<order id>" while waiting for a mobile money number.
+	Await string `json:"await,omitempty"`
 }
 
 // pageSize leaves room for a "More" row in a list of ten.
@@ -117,6 +116,9 @@ func (t *run) text(text string) ([]channel.OutboundMessage, error) {
 	if t.state.Await == "address" && text != "" {
 		return t.address(text)
 	}
+	if id, ok := strings.CutPrefix(t.state.Await, "momo:"); ok && text != "" {
+		return t.payWith(id, text)
+	}
 	return t.menu("")
 }
 
@@ -167,6 +169,12 @@ func (t *run) action(id string) ([]channel.OutboundMessage, error) {
 		return t.myOrders()
 	case "h":
 		return t.human()
+	case payments.ReplyRetry:
+		return t.retryPayment(arg(1))
+	case payments.ReplyNumber:
+		return t.askNumber(arg(1))
+	case payments.ReplyCancel:
+		return t.cancelUnpaid(arg(1))
 	}
 	return t.menu("")
 }
@@ -673,18 +681,20 @@ func (t *run) confirm(cartID string) ([]channel.OutboundMessage, error) {
 	if !created {
 		return one(channel.OutboundMessage{Type: channel.TypeText, Text: fmt.Sprintf("That order is already placed as #%d.", order.Number)}), nil
 	}
-	text := fmt.Sprintf("Thank you. Your order #%d is placed. Total %s.\n\n%s will let you know when it's ready.", order.Number, order.Total, t.shop.DisplayName)
-	out := one(channel.OutboundMessage{Type: channel.TypeText, Text: text})
-	if t.f.onPlaced != nil {
-		extra, err := t.f.onPlaced(t.ctx, t.tx, t.turn, order)
-		if err != nil {
+	if t.f.payments == nil {
+		text := fmt.Sprintf("Thank you. Your order #%d is placed. Total %s.\n\n%s will let you know when it's ready.", order.Number, order.Total, t.shop.DisplayName)
+		return one(channel.OutboundMessage{Type: channel.TypeText, Text: text}), nil
+	}
+	placed := fmt.Sprintf("Thank you. Your order #%d is placed. Total %s.", order.Number, order.Total)
+	number, err := payments.NormalizeMSISDN(t.turn.Customer.WaID)
+	if err != nil {
+		// Not a Zambian number, so it can't pay by mobile money as it is.
+		if err := t.setState(state{Await: "momo:" + order.ID.String()}); err != nil {
 			return nil, err
 		}
-		if len(extra) > 0 {
-			out = extra // the payment step says the order is placed itself
-		}
+		return one(payments.AskNumber(placed)), nil
 	}
-	return out, nil
+	return t.requestPayment(order, number, true)
 }
 
 // ---- other ----

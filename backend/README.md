@@ -71,6 +71,9 @@ version 8. When upgrading River, add a new migration rather than editing it.
 | GET | `/api/v1/orders` | `?status=paid,preparing`, `offset`, `limit`; returns `{items, total}` |
 | GET | `/api/v1/orders/:id` | One order with its history |
 | PUT | `/api/v1/orders/:id/status` | Move it on; the customer is told in WhatsApp |
+| GET | `/api/v1/orders/:id/payments` | Mobile money prompts for the order, newest first |
+| POST | `/api/v1/orders/:id/payments` | Send a prompt; `{"msisdn": ""}` reuses the last number, else the customer's WhatsApp number |
+| POST | `/webhooks/payments/:provider` | Gateway callbacks (public, signed) |
 | GET | `/files/media/...` | Uploaded photos (local storage) |
 
 Responses are `{"status": 0, "message": "success", "data": ...}`; errors have
@@ -94,8 +97,29 @@ puts its stock back once.
 
 Order statuses: `awaiting_payment`, `payment_failed`, `paid`, `preparing`,
 `ready`, `completed`, `cancelled`. The allowed moves are in
-`modules/orders/models.go`. Until payments land in Phase 3, the shop marks an
-order paid from the dashboard.
+`modules/orders/models.go`. The shop can also mark an order paid by hand, for
+example cash on pickup.
+
+## Payments
+
+Placing an order sends a mobile money prompt to the customer's WhatsApp
+number (or asks for a number when theirs isn't Zambian). `modules/payments`
+keeps one row per prompt in `payment_requests` and follows it two ways: the
+gateway's signed callback (`/webhooks/payments/:provider`, every callback is
+kept in `payment_callbacks`) and a status check every `PAYMENT_POLL_EVERY`.
+A prompt nobody answers in `PAYMENT_TIMEOUT` expires. Whichever result comes
+first settles the prompt, once, under a row lock: success moves the order to
+`paid` and tells the customer and the owners; failure or expiry moves it to
+`payment_failed` and gives the customer Try again, Another number and Cancel
+order buttons. Money that arrives for an order that's already cancelled, or an
+amount that doesn't match, is never marked paid; the owners are told instead.
+
+The gateway sits behind `pkg/payments.Provider`. Until one is chosen,
+`PAYMENT_PROVIDER=mock` stands in, with no money moving. The mock decides by the
+last four digits of the number charged: `0000` fails (not enough money),
+`1111` fails (declined), `9999` never answers, anything else succeeds after
+`MOCK_PAYMENT_APPROVE_AFTER`. Mock callbacks are signed with
+`MOCK_PAYMENT_SECRET` (HMAC-SHA256 of the body, hex, in `X-Mock-Signature`).
 
 Product photos are stored on disk under `FILE_STORAGE_DIR` and served at
 `PUBLIC_BASE_URL/files/...`. WhatsApp downloads them from there, so in

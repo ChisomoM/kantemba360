@@ -104,6 +104,8 @@ func TestWhatsAppOrder(t *testing.T) {
 	t.Setenv("WHATSAPP_ADMIN_PHONE_NUMBER_ID", adminNumber)
 	t.Setenv("WHATSAPP_ADMIN_ACCESS_TOKEN", "admin-token")
 	t.Setenv("FILE_STORAGE_DIR", t.TempDir())
+	t.Setenv("MOCK_PAYMENT_APPROVE_AFTER", "1h") // the shop marks it paid by hand below
+	t.Setenv("PAYMENT_TIMEOUT", "1h")
 
 	base, c, _, app := setupIntegration(t)
 	startWorker(t, app, base)
@@ -245,7 +247,7 @@ func TestWhatsAppOrder(t *testing.T) {
 		t.Fatal("stock taken before the order was placed")
 	}
 	placed := tap(confirm)
-	if !strings.Contains(textOf(placed), "order #1 is placed. Total K200.00") {
+	if s := textOf(placed); !strings.Contains(s, "order #1 is placed. Total K200.00") || !strings.Contains(s, "+260 97 123 4567") {
 		t.Fatalf("placed: %q", textOf(placed))
 	}
 	if got := stock("Nshima with T-bone"); got != 3 {

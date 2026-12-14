@@ -15,10 +15,12 @@ import (
 	"github.com/ChisomoM/kantemba360/backend/modules/conversations"
 	"github.com/ChisomoM/kantemba360/backend/modules/flows"
 	"github.com/ChisomoM/kantemba360/backend/modules/orders"
+	paymentsmod "github.com/ChisomoM/kantemba360/backend/modules/payments"
 	"github.com/ChisomoM/kantemba360/backend/modules/sellerbot"
 	"github.com/ChisomoM/kantemba360/backend/modules/shops"
 	config "github.com/ChisomoM/kantemba360/backend/pkg"
 	"github.com/ChisomoM/kantemba360/backend/pkg/channel"
+	"github.com/ChisomoM/kantemba360/backend/pkg/payments"
 	"github.com/ChisomoM/kantemba360/backend/pkg/queue"
 	"github.com/ChisomoM/kantemba360/backend/pkg/secrets"
 	"github.com/ChisomoM/kantemba360/backend/pkg/storage"
@@ -136,6 +138,18 @@ func NewApp(ctx context.Context, b *Base) (*global.App, string, error) {
 	if b.Config.WhatsAppAppSecret == "" {
 		b.Logger.Warn("WHATSAPP_APP_SECRET is not set: WhatsApp webhooks will be refused")
 	}
+	switch b.Config.PaymentProvider {
+	case "", "mock":
+		app.Payments = &payments.Mock{Secret: b.Config.MockPaymentSecret, ApproveAfter: b.Config.MockPaymentApproveAfter}
+		if b.Config.Env != "development" && b.Config.Env != "test" {
+			b.Logger.Warn("PAYMENT_PROVIDER is mock: payments are pretend, no money moves")
+		}
+		if b.Config.MockPaymentSecret == "" {
+			b.Logger.Warn("MOCK_PAYMENT_SECRET is not set: mock payment callbacks will be refused (status checks still work)")
+		}
+	default:
+		b.Logger.Warnw("PAYMENT_PROVIDER is not supported yet: customers won't be asked to pay", "provider", b.Config.PaymentProvider)
+	}
 
 	// The default tenant is used in single-tenant mode and by tools; shops
 	// get their own tenant at signup.
@@ -156,6 +170,7 @@ type Services struct {
 	Conversations conversations.Service
 	Catalog       catalog.Service
 	Orders        orders.Service
+	Payments      paymentsmod.Service
 }
 
 // NewServices builds the shared module services.
@@ -164,13 +179,15 @@ func NewServices(app *global.App) *Services {
 	sb := sellerbot.NewService(app)
 	cat := catalog.NewService(app)
 	ord := orders.NewService(app, cat)
-	flow := flows.New(cat, ord, nil)
+	pay := paymentsmod.NewService(app, ord)
+	flow := flows.New(cat, ord, pay)
 	return &Services{
 		Channels:      ch,
 		SellerBot:     sb,
 		Conversations: conversations.NewService(app, ch, sb, flow),
 		Catalog:       cat,
 		Orders:        ord,
+		Payments:      pay,
 	}
 }
 
@@ -181,4 +198,5 @@ func RegisterWorkers(r *queue.Registry, app *global.App, database *gorm.DB) {
 	sellerbot.RegisterWorkers(r, app)
 	conversations.RegisterWorkers(r, app, database, svc.Conversations)
 	orders.RegisterWorkers(r, app, database, svc.Orders, svc.Conversations)
+	paymentsmod.RegisterWorkers(r, app, database, svc.Payments, svc.Orders, svc.Conversations)
 }

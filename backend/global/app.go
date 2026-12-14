@@ -3,6 +3,7 @@ package global
 import (
 	config "github.com/ChisomoM/kantemba360/backend/pkg"
 	"github.com/ChisomoM/kantemba360/backend/pkg/channel"
+	"github.com/ChisomoM/kantemba360/backend/pkg/payments"
 	"github.com/ChisomoM/kantemba360/backend/pkg/queue"
 
 	"go.uber.org/zap"
@@ -34,6 +35,9 @@ type App struct {
 	// Channels holds one adapter per messaging app (WhatsApp now). Modules
 	// send and parse only through these adapters, never by calling Meta.
 	Channels *channel.Registry
+
+	// Payments is the mobile money gateway (pkg/payments.Mock until one is chosen).
+	Payments payments.Provider
 
 	// Permissions lists every permission code from core and feature modules.
 	// Shop signup seeds roles with it.
