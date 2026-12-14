@@ -3,6 +3,7 @@ package global
 import (
 	config "github.com/ChisomoM/kantemba360/backend/pkg"
 	"github.com/ChisomoM/kantemba360/backend/pkg/channel"
+	"github.com/ChisomoM/kantemba360/backend/pkg/llm"
 	"github.com/ChisomoM/kantemba360/backend/pkg/payments"
 	"github.com/ChisomoM/kantemba360/backend/pkg/queue"
 
@@ -38,6 +39,9 @@ type App struct {
 
 	// Payments is the mobile money gateway (pkg/payments.Mock until one is chosen).
 	Payments payments.Provider
+
+	// AI is the shop assistant's model (pkg/llm/claude); nil when off.
+	AI llm.Agent
 
 	// Permissions lists every permission code from core and feature modules.
 	// Shop signup seeds roles with it.

@@ -73,6 +73,10 @@ type Config struct {
 	MockPaymentSecret       string        // MOCK_PAYMENT_SECRET signs mock callbacks
 	MockPaymentApproveAfter time.Duration // MOCK_PAYMENT_APPROVE_AFTER, default 5s
 
+	// AI shop assistant. With no key, free text gets the menu instead.
+	AnthropicAPIKey string // ANTHROPIC_API_KEY
+	AIModel         string // AI_MODEL, default claude-haiku-5-5
+
 	// Email (optional, provide interface implementation or leave empty)
 	SMTPHost      string
 	SMTPPort      string
@@ -135,6 +139,8 @@ func Load() (*Config, error) {
 		PaymentPollEvery:           getEnvDuration("PAYMENT_POLL_EVERY", 10*time.Second),
 		MockPaymentSecret:          getEnv("MOCK_PAYMENT_SECRET", ""),
 		MockPaymentApproveAfter:    getEnvDuration("MOCK_PAYMENT_APPROVE_AFTER", 5*time.Second),
+		AnthropicAPIKey:            getEnv("ANTHROPIC_API_KEY", ""),
+		AIModel:                    getEnv("AI_MODEL", "claude-haiku-5-5"),
 		SMTPPort:                   getEnv("SMTP_PORT", ""),
 		SMTPUsername:               getEnv("SMTP_USERNAME", ""),
 		SMTPPassword:               getEnv("SMTP_PASSWORD", ""),

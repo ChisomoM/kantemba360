@@ -100,6 +100,30 @@ Order statuses: `awaiting_payment`, `payment_failed`, `paid`, `preparing`,
 `modules/orders/models.go`. The shop can also mark an order paid by hand, for
 example cash on pickup.
 
+## AI assistant
+
+Free text that isn't a command (`menu`, `cart`, `orders`, `help` and so on)
+goes to the shop assistant (`modules/flows/assistant.go`) when
+`ANTHROPIC_API_KEY` is set; without it, free text gets the menu. It runs on
+Claude Haiku (`AI_MODEL`, default `claude-haiku-5-5`) through `pkg/llm`, a
+small interface the modules use so the model can change and tests can use a
+fake. The assistant sees the shop's details, the customer's cart and the last
+12 messages, and has these tools: search products, product details, add to
+cart, view cart, change a cart line, start checkout, my orders, pay for an
+order, and talk to the shop.
+
+It never places an order or takes money by itself. `start_checkout` ends the
+reply on the flow's own pickup/delivery and Confirm buttons, and
+`pay_for_order` sends the same mobile money prompt as the Try again button,
+only for the customer's own order that is waiting for payment. If the model
+declines, fails or times out (45 seconds), the customer gets the menu.
+Each turn logs its steps, tools and token counts. Voice notes get a polite
+"please type".
+
+`go test ./modules/flows -run TestAssistantEval -v` with `AI_EVAL=1` and
+`ANTHROPIC_API_KEY` set runs a few English, Bemba and Nyanja cases against the
+real API (it costs a little) and prints the replies to read.
+
 ## Payments
 
 Placing an order sends a mobile money prompt to the customer's WhatsApp

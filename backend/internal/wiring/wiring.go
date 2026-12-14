@@ -20,6 +20,7 @@ import (
 	"github.com/ChisomoM/kantemba360/backend/modules/shops"
 	config "github.com/ChisomoM/kantemba360/backend/pkg"
 	"github.com/ChisomoM/kantemba360/backend/pkg/channel"
+	"github.com/ChisomoM/kantemba360/backend/pkg/llm/claude"
 	"github.com/ChisomoM/kantemba360/backend/pkg/payments"
 	"github.com/ChisomoM/kantemba360/backend/pkg/queue"
 	"github.com/ChisomoM/kantemba360/backend/pkg/secrets"
@@ -151,6 +152,12 @@ func NewApp(ctx context.Context, b *Base) (*global.App, string, error) {
 		b.Logger.Warnw("PAYMENT_PROVIDER is not supported yet: customers won't be asked to pay", "provider", b.Config.PaymentProvider)
 	}
 
+	if b.Config.AnthropicAPIKey != "" {
+		app.AI = claude.New(claude.Config{APIKey: b.Config.AnthropicAPIKey, Model: b.Config.AIModel})
+	} else {
+		b.Logger.Warn("ANTHROPIC_API_KEY is not set: the AI assistant is off and free text gets the menu")
+	}
+
 	// The default tenant is used in single-tenant mode and by tools; shops
 	// get their own tenant at signup.
 	defaultTenantID, err := db.EnsureDefaultTenant(b.DB, b.Config.DefaultTenantSlug)
@@ -181,6 +188,9 @@ func NewServices(app *global.App) *Services {
 	ord := orders.NewService(app, cat)
 	pay := paymentsmod.NewService(app, ord)
 	flow := flows.New(cat, ord, pay)
+	if app.AI != nil {
+		flow.SetAssistant(app.AI, app.Logger)
+	}
 	return &Services{
 		Channels:      ch,
 		SellerBot:     sb,

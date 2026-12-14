@@ -1,7 +1,8 @@
 // Package flows is the fixed, button-driven ordering flow in WhatsApp:
 // browse categories, see a product, add to cart, choose pickup or delivery,
-// confirm. It needs no AI, and the AI agent (Phase 4) is built on the same
-// catalogue and order services.
+// confirm. It needs no AI. When an assistant is set, free text that isn't
+// a command goes to it (assistant.go), and it works through the same
+// catalogue, cart and order services.
 package flows
 
 import (
@@ -18,8 +19,10 @@ import (
 	"github.com/ChisomoM/kantemba360/backend/modules/payments"
 	"github.com/ChisomoM/kantemba360/backend/modules/shops"
 	"github.com/ChisomoM/kantemba360/backend/pkg/channel"
+	"github.com/ChisomoM/kantemba360/backend/pkg/llm"
 
 	"github.com/google/uuid"
+	"go.uber.org/zap"
 	"gorm.io/gorm"
 )
 
@@ -28,6 +31,8 @@ type Flow struct {
 	catalog  catalog.Service
 	orders   orders.Service
 	payments payments.Service
+	ai       llm.Agent // nil: free text gets the menu
+	log      *zap.SugaredLogger
 }
 
 // New creates the ordering flow. pay may be nil, and then orders are
@@ -78,6 +83,9 @@ func (f *Flow) Respond(ctx context.Context, tx *gorm.DB, turn conversations.Turn
 			return t.address(addr)
 		}
 	}
+	if in.Type == channel.TypeAudio {
+		return t.menu("Sorry, I can't listen to voice notes yet. Please type your message.")
+	}
 	return t.menu("I can only read text and button taps for now.")
 }
 
@@ -118,6 +126,9 @@ func (t *run) text(text string) ([]channel.OutboundMessage, error) {
 	}
 	if id, ok := strings.CutPrefix(t.state.Await, "momo:"); ok && text != "" {
 		return t.payWith(id, text)
+	}
+	if t.f.ai != nil && text != "" {
+		return t.assist(text)
 	}
 	return t.menu("")
 }
