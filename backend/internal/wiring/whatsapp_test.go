@@ -48,6 +48,11 @@ func (g *fakeGraph) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case r.Method == http.MethodGet && call.Auth == "Bearer bad-token":
 		w.WriteHeader(http.StatusUnauthorized)
 		_, _ = io.WriteString(w, `{"error":{"message":"Invalid OAuth access token","code":190}}`)
+	case r.Method == http.MethodGet && r.URL.Path == "/download/media-photo":
+		w.Header().Set("Content-Type", "image/jpeg")
+		_, _ = w.Write(fakeJPEG)
+	case r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/media-photo"):
+		fmt.Fprintf(w, `{"url":"http://%s/download/media-photo","mime_type":"image/jpeg"}`, r.Host)
 	case r.Method == http.MethodGet:
 		_, _ = io.WriteString(w, `{"id":"106540352242922","display_phone_number":"+1 555-078-3881","verified_name":"Test Number"}`)
 	case call.Body["status"] == "read":
@@ -57,6 +62,9 @@ func (g *fakeGraph) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprintf(w, `{"messaging_product":"whatsapp","messages":[{"id":"wamid.OUT%d"}]}`, g.n)
 	}
 }
+
+// fakeJPEG is what the fake Graph API serves as a photo a sender attached.
+var fakeJPEG = append([]byte{0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10, 'J', 'F', 'I', 'F', 0x00}, make([]byte, 600)...)
 
 // sends returns the message sends (not mark-as-read calls) made so far.
 func (g *fakeGraph) sends() []graphCall {
@@ -380,8 +388,17 @@ func TestWhatsAppLoop(t *testing.T) {
 	waitFor(t, "message stored in human mode", func() bool {
 		return sqlCount("SELECT count(*) FROM messages WHERE provider_message_id = 'wamid.IN2'") == 1
 	})
+	// The owner gets the message on the admin number, with a way to answer.
+	waitFor(t, "owner told of the message", func() bool {
+		return graph.count(func(g graphCall) bool {
+			return g.Auth == "Bearer admin-token" && strings.Contains(textOf(g), "Great, I'll come at 5")
+		}) == 1
+	})
 	time.Sleep(300 * time.Millisecond)
-	if len(graph.sends()) != 2 {
+	shopSends := func() int {
+		return graph.count(func(g graphCall) bool { return g.Body["type"] != nil && g.Auth != "Bearer admin-token" })
+	}
+	if shopSends() != 2 {
 		t.Fatal("the bot answered a conversation in human mode")
 	}
 
@@ -393,7 +410,7 @@ func TestWhatsAppLoop(t *testing.T) {
 		t.Fatalf("bad mode: %d", code)
 	}
 	c.postWebhook(webhookBody(shopNumber, []map[string]any{textMessage(customerWa, "wamid.IN3", "Thanks")}, nil), nil)
-	waitFor(t, "bot answers again", func() bool { return len(graph.sends()) == 3 })
+	waitFor(t, "bot answers again", func() bool { return shopSends() == 3 })
 
 	// After 24 hours only templates may go out.
 	base.DB.Exec("UPDATE conversations SET window_expires_at = now() - interval '1 minute'")
@@ -411,11 +428,13 @@ func TestWhatsAppLoop(t *testing.T) {
 	c.postWebhook(webhookBody(adminNumber, []map[string]any{textMessage(customerWa, "wamid.ADMIN1", "Hi")}, nil), nil)
 	c.postWebhook(webhookBody(adminNumber, []map[string]any{textMessage("260955555555", "wamid.ADMIN2", "Hi")}, nil), nil)
 	waitFor(t, "seller bot replies", func() bool {
-		return graph.count(func(c graphCall) bool { return c.Auth == "Bearer admin-token" && c.Body["type"] == "text" }) == 2
+		return graph.count(func(c graphCall) bool {
+			return c.Auth == "Bearer admin-token" && (strings.Contains(textOf(c), "desk for") || strings.Contains(textOf(c), "/signup"))
+		}) == 2
 	})
 	var ownerReply, strangerReply string
 	for _, s := range graph.sends() {
-		if s.Auth != "Bearer admin-token" {
+		if s.Auth != "Bearer admin-token" || !(strings.Contains(textOf(s), "desk for") || strings.Contains(textOf(s), "/signup")) {
 			continue
 		}
 		if s.Body["to"] == customerWa {

@@ -199,8 +199,15 @@ func (s *service) handleMessage(ctx context.Context, tx *gorm.DB, ev webhooks.In
 		return "", "", nil, err
 	}
 
+	waiting := sellerbot.Waiting{
+		ConversationID: conv.ID.String(), CustomerName: customer.Name, CustomerWaID: customer.WaID, Text: inboundSummary(in),
+	}
 	if conv.Mode != ModeBot {
-		return webhooks.EventProcessed, "", nil, nil // someone at the shop answers
+		// Someone at the shop answers; pass the message on to the owners.
+		if err := s.sellerbot.CustomerWaiting(ctx, scoped, waiting); err != nil {
+			return "", "", nil, fmt.Errorf("tell owners: %w", err)
+		}
+		return webhooks.EventProcessed, "", nil, nil
 	}
 	replies, err := s.responder.Respond(ctx, scoped, Turn{Conversation: *conv, Customer: *customer, In: in})
 	if err != nil {
@@ -211,7 +218,42 @@ func (s *service) handleMessage(ctx context.Context, tx *gorm.DB, ev webhooks.In
 			return "", "", nil, err
 		}
 	}
+	// The bot hands a chat to a person when the customer asks for one.
+	var mode string
+	if err := scoped.Model(&Conversation{}).Where("id = ?", conv.ID).Pluck("mode", &mode).Error; err != nil {
+		return "", "", nil, err
+	}
+	if mode == ModeHuman {
+		waiting.JustAsked = true
+		if err := s.sellerbot.CustomerWaiting(ctx, scoped, waiting); err != nil {
+			return "", "", nil, fmt.Errorf("tell owners: %w", err)
+		}
+	}
 	return webhooks.EventProcessed, "", s.markReadFunc(route.Creds, in.ProviderMessageID), nil
+}
+
+// inboundSummary is a customer's message as one line for the owner.
+func inboundSummary(in channel.InboundMessage) string {
+	switch in.Type {
+	case channel.TypeText, channel.TypeReply:
+		return in.Text
+	case channel.TypeImage:
+		if in.Media != nil && in.Media.Caption != "" {
+			return "[photo] " + in.Media.Caption
+		}
+		return "[photo]"
+	case channel.TypeAudio:
+		return "[voice note]"
+	case channel.TypeLocation:
+		if in.Location != nil && in.Location.Address != "" {
+			return "[location] " + in.Location.Address
+		}
+		return "[location]"
+	}
+	if in.Text != "" {
+		return in.Text
+	}
+	return "[" + in.Type + "]"
 }
 
 // markReadFunc returns a best-effort call that shows the customer blue

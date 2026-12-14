@@ -394,6 +394,52 @@ func (a *Adapter) CheckNumber(ctx context.Context, acct channel.Account) (*chann
 	return &channel.NumberInfo{DisplayNumber: pn.DisplayPhoneNumber, VerifiedName: pn.VerifiedName}, nil
 }
 
+// maxMedia is the largest attachment downloaded (Meta allows images up to 5 MB).
+const maxMedia = 16 << 20
+
+// DownloadMedia implements channel.MediaDownloader: it looks up the media's
+// short-lived link, then fetches it with the same token.
+func (a *Adapter) DownloadMedia(ctx context.Context, acct channel.Account, mediaID string) ([]byte, string, error) {
+	if mediaID == "" || strings.ContainsAny(mediaID, "/?#") {
+		return nil, "", fmt.Errorf("whatsapp: bad media id")
+	}
+	var info struct {
+		URL      string `json:"url"`
+		MimeType string `json:"mime_type"`
+	}
+	if err := a.call(ctx, http.MethodGet, "/"+mediaID, acct.AccessToken, nil, &info); err != nil {
+		return nil, "", err
+	}
+	if !strings.HasPrefix(info.URL, "https://") && !strings.HasPrefix(info.URL, a.baseURL) && !strings.HasPrefix(info.URL, "http://127.0.0.1") {
+		return nil, "", fmt.Errorf("whatsapp: unexpected media link")
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, info.URL, nil)
+	if err != nil {
+		return nil, "", err
+	}
+	req.Header.Set("Authorization", "Bearer "+acct.AccessToken)
+	resp, err := a.http.Do(req)
+	if err != nil {
+		return nil, "", fmt.Errorf("whatsapp media download: %w", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode >= 300 {
+		return nil, "", &channel.SendError{Message: "media download: " + http.StatusText(resp.StatusCode), Retryable: resp.StatusCode >= 500}
+	}
+	data, err := io.ReadAll(io.LimitReader(resp.Body, maxMedia+1))
+	if err != nil {
+		return nil, "", err
+	}
+	if len(data) > maxMedia {
+		return nil, "", fmt.Errorf("whatsapp: media is larger than %d MB", maxMedia>>20)
+	}
+	mime := info.MimeType
+	if mime == "" {
+		mime = http.DetectContentType(data)
+	}
+	return data, mime, nil
+}
+
 func buildPayload(msg channel.OutboundMessage) (map[string]any, error) {
 	p := map[string]any{
 		"messaging_product": "whatsapp",
@@ -575,6 +621,7 @@ func redactPath(p string) string {
 }
 
 var (
-	_ channel.Adapter       = (*Adapter)(nil)
-	_ channel.NumberChecker = (*Adapter)(nil)
+	_ channel.Adapter         = (*Adapter)(nil)
+	_ channel.NumberChecker   = (*Adapter)(nil)
+	_ channel.MediaDownloader = (*Adapter)(nil)
 )

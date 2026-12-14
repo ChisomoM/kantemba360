@@ -56,3 +56,8 @@ func (s Shop) Options() DeliveryOptions {
 	}
 	return d
 }
+
+// SetAcceptingOrders opens or closes a shop for orders.
+func SetAcceptingOrders(scoped *gorm.DB, open bool) error {
+	return scoped.Model(&Shop{}).Where("deleted_at IS NULL").Update("accepting_orders", open).Error
+}

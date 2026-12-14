@@ -3,6 +3,7 @@ package claude
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -58,35 +59,47 @@ func New(cfg Config) *Agent {
 // first message is the customer's.
 func history(turns []llm.Turn) []anthropic.MessageParam {
 	var out []anthropic.MessageParam
-	var role, text string
+	var role string
+	var blocks []anthropic.ContentBlockParamUnion
 	flush := func() {
-		if text == "" {
+		if len(blocks) == 0 {
 			return
 		}
 		if role == llm.RoleAssistant {
-			out = append(out, anthropic.NewAssistantMessage(anthropic.NewTextBlock(text)))
+			out = append(out, anthropic.NewAssistantMessage(blocks...))
 		} else {
-			out = append(out, anthropic.NewUserMessage(anthropic.NewTextBlock(text)))
+			out = append(out, anthropic.NewUserMessage(blocks...))
 		}
+		blocks = nil
 	}
 	for _, t := range turns {
 		tx := strings.TrimSpace(t.Text)
-		if tx == "" {
-			continue
-		}
 		r := llm.RoleUser
 		if t.Role == llm.RoleAssistant {
 			r = llm.RoleAssistant
 		}
+		var add []anthropic.ContentBlockParamUnion
+		if r == llm.RoleUser {
+			for _, img := range t.Images {
+				if len(img.Data) > 0 {
+					add = append(add, anthropic.NewImageBlockBase64(img.MediaType, base64.StdEncoding.EncodeToString(img.Data)))
+				}
+			}
+		}
+		if tx != "" {
+			add = append(add, anthropic.NewTextBlock(tx))
+		}
+		if len(add) == 0 {
+			continue
+		}
 		if role == "" && r == llm.RoleAssistant {
 			continue // the API wants the customer first
 		}
-		if r == role {
-			text += "\n\n" + tx
-			continue
+		if r != role {
+			flush()
+			role = r
 		}
-		flush()
-		role, text = r, tx
+		blocks = append(blocks, add...)
 	}
 	flush()
 	return out

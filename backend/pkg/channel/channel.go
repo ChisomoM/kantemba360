@@ -340,6 +340,12 @@ type NumberChecker interface {
 	CheckNumber(ctx context.Context, acct Account) (*NumberInfo, error)
 }
 
+// MediaDownloader is implemented by adapters that can fetch a photo or file
+// a sender attached to a message.
+type MediaDownloader interface {
+	DownloadMedia(ctx context.Context, acct Account, mediaID string) (data []byte, mimeType string, err error)
+}
+
 // Registry holds the adapter for each provider.
 type Registry struct {
 	adapters map[string]Adapter

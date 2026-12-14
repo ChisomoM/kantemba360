@@ -20,6 +20,7 @@ import (
 	"github.com/ChisomoM/kantemba360/backend/modules/orders"
 	"github.com/ChisomoM/kantemba360/backend/modules/sellerbot"
 	"github.com/ChisomoM/kantemba360/backend/modules/shops"
+	"github.com/ChisomoM/kantemba360/backend/pkg/channel"
 	"github.com/ChisomoM/kantemba360/backend/pkg/payments"
 	"github.com/ChisomoM/kantemba360/backend/pkg/queue"
 
@@ -452,7 +453,12 @@ func (s *service) Complete(ctx context.Context, scoped *gorm.DB, id uuid.UUID, r
 			if _, err := s.orders.Move(ctx, tx, o.ID, orders.StatusPaid, orders.ActorPayment, ""); err != nil {
 				return err
 			}
-			return owners(fmt.Sprintf("Order #%d is paid: %s from %s by mobile money. Reference %s.", dto.Number, amount, nameOf(dto), p.Reference))
+			return sellerbot.NotifyOwnersMessage(ctx, s.app, tx, tenantID, channel.OutboundMessage{
+				Type: channel.TypeButtons,
+				Text: fmt.Sprintf("Order #%d is paid: %s from %s by mobile money. Reference %s.", dto.Number, amount, nameOf(dto), p.Reference),
+				Buttons: sellerbot.OrderButtons(tenantID, dto.ID.String(),
+					channel.Button{ID: orders.StatusPreparing, Title: "Preparing"}, channel.Button{ID: orders.StatusReady, Title: "Ready"}),
+			})
 		}
 
 		// Failed or expired.

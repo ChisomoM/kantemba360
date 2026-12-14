@@ -82,6 +82,9 @@ func (t *run) assistantContext() (string, error) {
 	if opts.Allows(orders.FulfilDelivery) && opts.DeliveryFeeNgwee > 0 {
 		fmt.Fprintf(&b, "; delivery costs %s", catalog.Format(opts.DeliveryFeeNgwee))
 	}
+	if !t.shop.AcceptingOrders {
+		b.WriteString(".\nThe shop is NOT taking orders right now: customers can look and fill a cart, but checkout is closed until the owner opens again")
+	}
 	b.WriteString(".\nPayment: mobile money (Airtel Money, MTN MoMo or Zamtel Kwacha) after the order is confirmed.\n")
 	if name := firstWord(t.turn.Customer.Name); name != "" {
 		fmt.Fprintf(&b, "Customer's WhatsApp name: %s\n", name)
@@ -415,6 +418,9 @@ func (a *assistantTools) call(name string, input json.RawMessage) (any, error) {
 		}
 		if cart.Empty() {
 			return nil, bad("The cart is empty, so there's nothing to check out.")
+		}
+		if !t.shop.AcceptingOrders {
+			return nil, bad("The shop isn't taking orders right now, so checkout is closed. The cart is kept for when it opens.")
 		}
 		a.then = thenCheckout
 		return map[string]string{"result": "After your reply the customer gets buttons to choose pickup or delivery and to confirm. Keep your reply to one short sentence."}, nil

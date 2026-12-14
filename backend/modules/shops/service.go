@@ -213,6 +213,9 @@ func (s *service) Update(db *gorm.DB, req UpdateRequest) (*ShopDTO, error) {
 	if req.Description != nil {
 		updates["description"] = strings.TrimSpace(*req.Description)
 	}
+	if req.AcceptingOrders != nil {
+		updates["accepting_orders"] = *req.AcceptingOrders
+	}
 	for col, raw := range map[string]*json.RawMessage{"hours": req.Hours, "delivery_options": req.DeliveryOptions} {
 		if raw == nil {
 			continue

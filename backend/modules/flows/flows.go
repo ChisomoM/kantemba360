@@ -241,6 +241,9 @@ func (t *run) menu(lead string) ([]channel.OutboundMessage, error) {
 	if n := cart.Count(); n > 0 {
 		fmt.Fprintf(&b, " You have %d %s in your cart.", n, plural(n, "item", "items"))
 	}
+	if !t.shop.AcceptingOrders {
+		b.WriteString("\n\n" + t.shop.DisplayName + " isn't taking orders right now, but you can still look around.")
+	}
 	b.WriteString("\n\nWhat would you like to do? You can also send *orders* to see your orders.")
 	return one(buttons(b.String(), btn("b", "Browse"), btn("k", "My cart"), btn("h", "Talk to us"))), nil
 }
@@ -578,7 +581,16 @@ func (t *run) remove(itemID string) ([]channel.OutboundMessage, error) {
 
 // ---- checkout ----
 
+// closed answers a checkout while the shop isn't taking orders.
+func (t *run) closed() []channel.OutboundMessage {
+	return one(buttons("Sorry, "+t.shop.DisplayName+" isn't taking orders right now. Your cart is kept, so you can order when it opens again.",
+		btn("b", "Keep looking"), btn("h", "Talk to us")))
+}
+
 func (t *run) checkout() ([]channel.OutboundMessage, error) {
+	if !t.shop.AcceptingOrders {
+		return t.closed(), nil
+	}
 	cart, err := t.f.orders.Cart(t.tx, t.customerID())
 	if err != nil {
 		return nil, err
@@ -670,6 +682,9 @@ func (t *run) summary() ([]channel.OutboundMessage, error) {
 }
 
 func (t *run) confirm(cartID string) ([]channel.OutboundMessage, error) {
+	if !t.shop.AcceptingOrders {
+		return t.closed(), nil
+	}
 	cid, err := uuid.Parse(cartID)
 	if err != nil {
 		return t.cart("")

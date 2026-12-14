@@ -124,6 +124,42 @@ Each turn logs its steps, tools and token counts. Voice notes get a polite
 `ANTHROPIC_API_KEY` set runs a few English, Bemba and Nyanja cases against the
 real API (it costs a little) and prints the replies to read.
 
+## Seller desk on WhatsApp
+
+Owners run their shop from the one KaNtemba360 admin number
+(`WHATSAPP_ADMIN_PHONE_NUMBER_ID`). The admin number knows an owner by the
+WhatsApp number on their account; anyone else is pointed to signup. The desk
+(`modules/sellerdesk`) answers with a menu and understands taps and a few
+words (`menu`, `orders`, `stock`, `open`, `close`, `chats`, `switch`,
+`cancel`):
+
+- **Orders:** today's paid total and the orders that need the shop. Each one
+  has buttons for its next step (preparing, ready, collected or delivered);
+  cancelling asks first. The customer is told of each change. New and paid
+  orders reach the owner with the same buttons.
+- **Stock:** lowest stock first; tap a product (or one of its options) and
+  type the new number, or tap Sold out. `stock rice` finds one.
+- **Open or close the shop:** a closed shop (`shops.accepting_orders`) can
+  still be browsed, but checkout says it isn't taking orders and keeps the cart.
+- **Add a product from a photo:** the owner sends a photo with a caption
+  like `Rice 25kg K450, 10 in stock`. The caption is read for name, price and
+  stock, and with `ANTHROPIC_API_KEY` set the model also suggests a cleaner
+  name, a category and a one-line description. A price or stock the owner
+  typed always wins, and the model never sets a price that wasn't stated. The
+  owner checks the draft, can type fixes (`price 400`, `stock 8`,
+  `category Groceries`) and taps Save.
+- **Customer chats:** when a customer asks for a person, or writes while a
+  person has the chat, the owner gets the message with Reply and Hand to the
+  bot buttons. After Reply, what the owner types goes to the customer from the
+  shop's number until they tap Done.
+
+Every button carries the shop it is about, so an owner with several shops
+can tap an old message safely; `switch` changes the shop the words act on.
+What the desk is waiting for is kept per number in `seller_sessions`.
+
+WhatsApp only lets the admin number write freely to an owner within 24 hours
+of the owner's last message there; message templates for the rest are next.
+
 ## Payments
 
 Placing an order sends a mobile money prompt to the customer's WhatsApp

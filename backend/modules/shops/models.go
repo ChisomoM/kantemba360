@@ -23,6 +23,9 @@ type Shop struct {
 	TPIN            string `gorm:"column:tpin"`
 	BranchCode      string
 	Status          string `gorm:"default:active"`
+	// AcceptingOrders is false while the owner has closed the shop for a
+	// while; customers can browse but not check out.
+	AcceptingOrders bool `gorm:"default:true"`
 }
 
 // TableName sets the table for Shop.
@@ -63,6 +66,7 @@ type UpdateRequest struct {
 	DeliveryOptions *json.RawMessage `json:"delivery_options"`
 	TPIN            *string          `json:"tpin"`
 	BranchCode      *string          `json:"branch_code"`
+	AcceptingOrders *bool            `json:"accepting_orders"`
 }
 
 // ShopDTO is what the API returns for a shop.
@@ -79,6 +83,7 @@ type ShopDTO struct {
 	TPIN            string          `json:"tpin"`
 	BranchCode      string          `json:"branch_code"`
 	Status          string          `json:"status"`
+	AcceptingOrders bool            `json:"accepting_orders"`
 	CreatedAt       time.Time       `json:"created_at"`
 	UpdatedAt       time.Time       `json:"updated_at"`
 }
@@ -97,6 +102,7 @@ func toDTO(s Shop) ShopDTO {
 		TPIN:            s.TPIN,
 		BranchCode:      s.BranchCode,
 		Status:          s.Status,
+		AcceptingOrders: s.AcceptingOrders,
 		CreatedAt:       s.CreatedAt,
 		UpdatedAt:       s.UpdatedAt,
 	}

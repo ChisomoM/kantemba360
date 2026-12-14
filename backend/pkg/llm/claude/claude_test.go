@@ -108,9 +108,9 @@ func TestRunToolLoop(t *testing.T) {
 	if len(msgs) != 1 || msgs[0].(map[string]any)["role"] != "user" {
 		t.Fatalf("history: %v", msgs)
 	}
-	text := msgs[0].(map[string]any)["content"].([]any)[0].(map[string]any)["text"]
-	if text != "hi\n\ndo you have rice?" {
-		t.Fatalf("merged text: %q", text)
+	content := msgs[0].(map[string]any)["content"].([]any)
+	if len(content) != 2 || content[0].(map[string]any)["text"] != "hi" || content[1].(map[string]any)["text"] != "do you have rice?" {
+		t.Fatalf("merged turns: %v", content)
 	}
 
 	// The second call carries the model's turn and the tool result.
@@ -149,5 +149,17 @@ func TestRunRefusalAndLimits(t *testing.T) {
 	}
 	if _, err := newAgent(t, &fakeAPI{}).Run(ctx, llm.Request{History: []llm.Turn{{Role: llm.RoleAssistant, Text: "x"}}}, noTools); err == nil {
 		t.Fatal("no customer message accepted")
+	}
+}
+
+func TestHistoryImages(t *testing.T) {
+	msgs := history([]llm.Turn{
+		{Role: llm.RoleUser, Text: "Blue chitenge K150", Images: []llm.Image{{MediaType: "image/jpeg", Data: []byte("jpeg")}}},
+		{Role: llm.RoleAssistant, Text: "ok", Images: []llm.Image{{MediaType: "image/jpeg", Data: []byte("ignored")}}},
+	})
+	b, _ := json.Marshal(msgs)
+	s := string(b)
+	if len(msgs) != 2 || !strings.Contains(s, `"media_type":"image/jpeg"`) || !strings.Contains(s, `"data":"anBlZw=="`) || strings.Contains(s, "aWdub3JlZA") {
+		t.Fatalf("history: %s", s)
 	}
 }

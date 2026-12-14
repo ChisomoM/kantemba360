@@ -16,10 +16,18 @@ const (
 	RoleAssistant = "assistant"
 )
 
-// Turn is one earlier message of the conversation, as plain text.
+// Turn is one earlier message of the conversation, as plain text, with any
+// photos the customer sent (only on user turns).
 type Turn struct {
-	Role string
-	Text string
+	Role   string
+	Text   string
+	Images []Image
+}
+
+// Image is a photo for the model to look at.
+type Image struct {
+	MediaType string // image/jpeg, image/png, image/gif or image/webp
+	Data      []byte
 }
 
 // Tool is a function the model may call. Schema is a JSON Schema object.

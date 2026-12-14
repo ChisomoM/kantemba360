@@ -17,6 +17,7 @@ import (
 	"github.com/ChisomoM/kantemba360/backend/modules/orders"
 	paymentsmod "github.com/ChisomoM/kantemba360/backend/modules/payments"
 	"github.com/ChisomoM/kantemba360/backend/modules/sellerbot"
+	"github.com/ChisomoM/kantemba360/backend/modules/sellerdesk"
 	"github.com/ChisomoM/kantemba360/backend/modules/shops"
 	config "github.com/ChisomoM/kantemba360/backend/pkg"
 	"github.com/ChisomoM/kantemba360/backend/pkg/channel"
@@ -183,18 +184,20 @@ type Services struct {
 // NewServices builds the shared module services.
 func NewServices(app *global.App) *Services {
 	ch := channels.NewService(app)
-	sb := sellerbot.NewService(app)
 	cat := catalog.NewService(app)
 	ord := orders.NewService(app, cat)
+	desk := sellerdesk.New(app, cat, ord)
 	pay := paymentsmod.NewService(app, ord)
 	flow := flows.New(cat, ord, pay)
 	if app.AI != nil {
 		flow.SetAssistant(app.AI, app.Logger)
 	}
+	convs := conversations.NewService(app, ch, desk, flow)
+	desk.SetConversations(convs)
 	return &Services{
 		Channels:      ch,
-		SellerBot:     sb,
-		Conversations: conversations.NewService(app, ch, sb, flow),
+		SellerBot:     desk,
+		Conversations: convs,
 		Catalog:       cat,
 		Orders:        ord,
 		Payments:      pay,

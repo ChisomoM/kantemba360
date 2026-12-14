@@ -13,6 +13,7 @@ import (
 	"github.com/ChisomoM/kantemba360/backend/modules/conversations"
 	"github.com/ChisomoM/kantemba360/backend/modules/sellerbot"
 	"github.com/ChisomoM/kantemba360/backend/modules/shops"
+	"github.com/ChisomoM/kantemba360/backend/pkg/channel"
 	"github.com/ChisomoM/kantemba360/backend/pkg/queue"
 
 	"github.com/google/uuid"
@@ -524,7 +525,10 @@ func (s *service) notifySeller(ctx context.Context, tx *gorm.DB, tenantID string
 	if o.Address != "" {
 		fmt.Fprintf(&b, " to %s", o.Address)
 	}
-	return sellerbot.NotifyOwners(ctx, s.app, tx, tenantID, truncate(b.String(), 4000))
+	return sellerbot.NotifyOwnersMessage(ctx, s.app, tx, tenantID, channel.OutboundMessage{
+		Type: channel.TypeButtons, Text: truncate(b.String(), channel.MaxInteractiveTx),
+		Buttons: sellerbot.OrderButtons(tenantID, orderID.String()),
+	})
 }
 
 func truncate(s string, n int) string {
