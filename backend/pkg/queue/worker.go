@@ -1,0 +1,55 @@
+package queue
+
+import (
+	"context"
+	"log/slog"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/riverqueue/river"
+	"github.com/riverqueue/river/riverdriver/riverpgxv5"
+)
+
+// Registry collects job handlers. Modules add theirs with Handle; the worker
+// binary builds a client from the registry.
+type Registry struct {
+	workers *river.Workers
+	kinds   []string
+}
+
+// NewRegistry returns an empty registry.
+func NewRegistry() *Registry {
+	return &Registry{workers: river.NewWorkers()}
+}
+
+// Kinds lists the registered job kinds.
+func (r *Registry) Kinds() []string { return append([]string(nil), r.kinds...) }
+
+// Handle registers fn as the handler for jobs of type T. Return an error to
+// have the job retried with backoff; return nil when it's done.
+func Handle[T Job](r *Registry, fn func(ctx context.Context, job T) error) {
+	river.AddWorker(r.workers, river.WorkFunc(func(ctx context.Context, j *river.Job[T]) error {
+		return fn(ctx, j.Args)
+	}))
+	var zero T
+	r.kinds = append(r.kinds, zero.Kind())
+}
+
+// WorkerConfig tunes the worker.
+type WorkerConfig struct {
+	Concurrency int // jobs run at once on the default queue; defaults to 10
+	Logger      *slog.Logger
+}
+
+// NewWorkerClient builds the River client that works jobs. Call Start to begin
+// and Stop to finish running jobs and exit.
+func NewWorkerClient(pool *pgxpool.Pool, r *Registry, cfg WorkerConfig) (*river.Client[pgx.Tx], error) {
+	if cfg.Concurrency <= 0 {
+		cfg.Concurrency = 10
+	}
+	return river.NewClient(riverpgxv5.New(pool), &river.Config{
+		Queues:  map[string]river.QueueConfig{river.QueueDefault: {MaxWorkers: cfg.Concurrency}},
+		Workers: r.workers,
+		Logger:  cfg.Logger,
+	})
+}

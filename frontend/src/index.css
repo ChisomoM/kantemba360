@@ -1,0 +1,59 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/*
+ * KaNtemba360 theme tokens (HSL, for shadcn/ui).
+ * Pine #16302B is the main colour, lime #B8D432 the highlight and deep lime
+ * #5F7D10 the readable green for text and links. No blues or purples.
+ * See Design_system.md.
+ */
+@layer base {
+  :root {
+    --background: 72 38% 97%;
+    --foreground: 168 37% 14%;
+    --card: 0 0% 100%;
+    --card-foreground: 168 37% 14%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 168 37% 14%;
+    --primary: 168 37% 14%;
+    --primary-foreground: 72 38% 97%;
+    --secondary: 70 65% 51%;
+    --secondary-foreground: 168 37% 14%;
+    --muted: 76 28% 92%;
+    --muted-foreground: 150 8% 39%;
+    --accent: 70 60% 90%;
+    --accent-foreground: 168 37% 14%;
+    --destructive: 4 76% 40%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 80 24% 85%;
+    --input: 80 24% 85%;
+    --ring: 77 77% 28%;
+    --radius: 0.75rem;
+
+    --sidebar-background: 168 37% 14%;
+    --sidebar-foreground: 70 27% 96%;
+    --sidebar-primary: 70 65% 51%;
+    --sidebar-primary-foreground: 168 37% 14%;
+    --sidebar-accent: 168 32% 21%;
+    --sidebar-accent-foreground: 70 27% 96%;
+    --sidebar-border: 168 32% 21%;
+    --sidebar-ring: 70 65% 51%;
+  }
+
+  * {
+    @apply border-border;
+  }
+
+  body {
+    @apply bg-background font-sans text-foreground antialiased;
+    min-width: 320px;
+    min-height: 100vh;
+  }
+
+  h1,
+  h2,
+  h3 {
+    @apply font-display font-bold tracking-tight;
+  }
+}
